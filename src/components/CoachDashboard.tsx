@@ -1,0 +1,974 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { Chess } from "chess.js";
+import {
+  AlertTriangle,
+  BookPlus,
+  CheckCircle2,
+  ClipboardList,
+  Download,
+  Plus,
+  Users,
+} from "lucide-react";
+import { ChessBoard } from "@/components/ChessBoard";
+import { useSsci } from "@/lib/store";
+import {
+  getSsciTitle,
+  PUZZLE_THEME_LABELS,
+  type PuzzleTheme,
+} from "@/types/ssci";
+
+type CoachTab = "monitor" | "assignments" | "editor";
+
+export function CoachDashboard() {
+  const {
+    classes,
+    students,
+    assignments,
+    lessons,
+    drills,
+    createAssignment,
+    createCustomLesson,
+    createCustomPuzzle,
+    addStudent,
+  } = useSsci();
+
+  const [tab, setTab] = useState<CoachTab>("monitor");
+  const [selectedClassId, setSelectedClassId] = useState<string>(classes[0].id);
+  const [selectedStudentId, setSelectedStudentId] = useState<string>(
+    students[0].id
+  );
+
+  const [newStuName, setNewStuName] = useState("");
+  const [newStuAge, setNewStuAge] = useState("9");
+  const [newStuPassword, setNewStuPassword] = useState("catur123");
+  const [newStuFeedback, setNewStuFeedback] = useState<string | null>(null);
+
+  const [asgTitle, setAsgTitle] = useState("PR Taktik Paku & Skakmat");
+  const [asgDueDate, setAsgDueDate] = useState("2026-12-20");
+  const [asgLessonId, setAsgLessonId] = useState<string>(lessons[1]?.id ?? "");
+  const [asgTheme, setAsgTheme] = useState<PuzzleTheme>("pin");
+  const [asgPuzzleCount, setAsgPuzzleCount] = useState(3);
+  const [asgDrillId, setAsgDrillId] = useState<string>(drills[0]?.id ?? "");
+  const [asgToast, setAsgToast] = useState<string | null>(null);
+
+  const [editorKind, setEditorKind] = useState<"lesson" | "puzzle">("lesson");
+  const [edTitle, setEdTitle] = useState("Latihan Skakmat Menteri & Benteng");
+  const [edTrack, setEdTrack] = useState<
+    "Pemula" | "Taktik Dasar" | "Endgame & Strategi"
+  >("Taktik Dasar");
+  const [edTheme, setEdTheme] = useState<PuzzleTheme>("mateIn1");
+  const [edFenInput, setEdFenInput] = useState(
+    "6k1/5ppp/8/8/8/8/3Q1PPP/4R1K1 w - - 0 1"
+  );
+  const [edBoardFen, setEdBoardFen] = useState(
+    "6k1/5ppp/8/8/8/8/3Q1PPP/4R1K1 w - - 0 1"
+  );
+  const [edRecordedMoves, setEdRecordedMoves] = useState<string[]>(["d2d8"]);
+  const [edInstruction, setEdInstruction] = useState(
+    "Giliran Putih! Gunakan Menteri untuk langsung menghukum baris belakang Raja Hitam."
+  );
+  const [edHint, setEdHint] = useState("Gerakkan Menteri dari d2 lurus ke d8!");
+  const [edVideoUrl, setEdVideoUrl] = useState("");
+  const [edPgnInput, setEdPgnInput] = useState("");
+  const [edStatus, setEdStatus] = useState<string | null>(null);
+
+  const classStudents = useMemo(
+    () => students.filter((s) => s.classId === selectedClassId),
+    [students, selectedClassId]
+  );
+
+  const inspectedStudent =
+    classStudents.find((s) => s.id === selectedStudentId) ?? classStudents[0];
+
+  const weaknessRows = useMemo(() => {
+    if (!inspectedStudent) return [];
+    const themes = Object.keys(PUZZLE_THEME_LABELS) as PuzzleTheme[];
+    return themes
+      .map((t) => {
+        const st = inspectedStudent.themeStats[t] ?? { attempts: 0, solved: 0 };
+        const acc =
+          st.attempts > 0 ? Math.round((st.solved / st.attempts) * 100) : null;
+        return { theme: t, ...st, acc };
+      })
+      .sort((a, b) => (a.acc ?? 101) - (b.acc ?? 101));
+  }, [inspectedStudent]);
+
+  function exportClassCsv() {
+    const header =
+      "Nama,Username,Usia,XP,XP_Mingguan,Streak,Rating_Taktik,Lesson_Selesai";
+    const rows = classStudents.map(
+      (s) =>
+        `"${s.name}",${s.username},${s.age},${s.xp},${s.weeklyXp},${s.streak},${s.puzzleRating},${Object.keys(s.completedLessons).length}`
+    );
+    const csv = [header, ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `laporan-${selectedClassId}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function handlePublishAssignment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!asgTitle.trim()) return;
+    createAssignment({
+      classId: selectedClassId,
+      title: asgTitle.trim(),
+      coachName: "Coach Dimas",
+      dueDate: asgDueDate,
+      lessonId: asgLessonId || undefined,
+      puzzleTheme: asgTheme,
+      puzzleTargetCount: asgPuzzleCount,
+      drillId: asgDrillId || undefined,
+      xpBonus: 50,
+    });
+    setAsgToast(
+      "PR berhasil dikirim! Ganti ke Mode Murid untuk melihatnya langsung di Beranda."
+    );
+    setTimeout(() => setAsgToast(null), 5000);
+  }
+
+  function handleLoadFen(nextFen: string) {
+    setEdFenInput(nextFen);
+    try {
+      const c = new Chess(nextFen);
+      setEdBoardFen(c.fen());
+      setEdRecordedMoves([]);
+      setEdStatus(
+        "FEN valid! Gerakkan buah di papan untuk merekam langkah kunci solusi."
+      );
+    } catch {
+      setEdStatus("Format FEN belum valid. Pastikan berisi 6 bagian standar FEN.");
+    }
+  }
+
+  function handleImportPgn() {
+    if (!edPgnInput.trim()) return;
+    try {
+      const c = new Chess();
+      c.loadPgn(edPgnInput.trim());
+      const verbose = c.history({ verbose: true });
+      if (verbose.length === 0) {
+        setEdStatus("PGN kosong atau tidak berisi langkah.");
+        return;
+      }
+      const start = new Chess();
+      const ucis = verbose.map((m) => `${m.from}${m.to}${m.promotion ?? ""}`);
+      setEdFenInput(start.fen());
+      setEdBoardFen(c.fen());
+      setEdRecordedMoves(ucis);
+      setEdStatus(`Berhasil import ${ucis.length} langkah dari PGN!`);
+    } catch {
+      setEdStatus(
+        "Gagal membaca PGN. Pastikan notasi catur standar (contoh: 1. e4 e5 2. Nf3)."
+      );
+    }
+  }
+
+  function handleEditorBoardMove(from: string, to: string) {
+    try {
+      const c = new Chess(edBoardFen);
+      const m = c.move({ from, to, promotion: "q" });
+      if (!m) return false;
+      const uci = `${m.from}${m.to}${m.promotion ?? ""}`;
+      setEdBoardFen(c.fen());
+      setEdRecordedMoves((prev) => [...prev, uci]);
+      setEdStatus(`Langkah direkam: ${m.san} (${uci}).`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function handlePublishCurriculum(e: React.FormEvent) {
+    e.preventDefault();
+    if (!edTitle.trim() || edRecordedMoves.length === 0) {
+      setEdStatus("Judul dan minimal 1 langkah solusi wajib diisi.");
+      return;
+    }
+
+    if (editorKind === "lesson") {
+      createCustomLesson({
+        track: edTrack,
+        unit: "Materi Khusus Coach SSCI",
+        title: edTitle.trim(),
+        description: edInstruction.trim(),
+        durationMinutes: 3,
+        xpReward: 45,
+        steps: [
+          {
+            id: `custom-step-${Date.now()}`,
+            type: "challenge",
+            title: edTitle.trim(),
+            instruction: edInstruction.trim(),
+            fen: edFenInput,
+            orientation: edFenInput.includes(" b ") ? "black" : "white",
+            solutionMoves: edRecordedMoves,
+            hintText: edHint.trim() || "Perhatikan langkah paling aktif di papan.",
+            successMessage: "Hebat! Kamu menuntaskan tantangan dari Coach!",
+            videoUrl: edVideoUrl.trim() || undefined,
+          },
+        ],
+      });
+      setEdStatus(
+        "Lesson Custom berhasil dipublish! Cek di menu Materi pada Mode Murid."
+      );
+    } else {
+      createCustomPuzzle({
+        title: edTitle.trim(),
+        theme: edTheme,
+        rating: 850,
+        fen: edFenInput,
+        moves: edRecordedMoves,
+        orientation: edFenInput.includes(" b ") ? "black" : "white",
+        hint:
+          edHint.trim() ||
+          "Cari ancaman langsung terhadap Raja atau buah tak terjaga.",
+        explanation: edInstruction.trim(),
+      });
+      setEdStatus("Puzzle Custom SSCI berhasil ditambahkan ke Bank Soal!");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 border-b border-[#e4dfd8] pb-5 md:flex-row md:items-end md:justify-between">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold text-[#161b26] sm:text-3xl">
+            Dashboard Pelatih (Coach LMS)
+          </h1>
+          <p className="mt-1 text-sm text-[#525b6c]">
+            Pantau perkembangan siswa, deteksi kelemahan taktik, kirim PR mingguan, dan kelola kurikulum SSCI.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setTab("monitor")}
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === "monitor"
+                ? "border-[#c04954] bg-[#c04954] text-white"
+                : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+            }`}
+          >
+            <Users className="h-4 w-4" />
+            Monitoring Kelas
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("assignments")}
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === "assignments"
+                ? "border-[#c04954] bg-[#c04954] text-white"
+                : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+            }`}
+          >
+            <ClipboardList className="h-4 w-4" />
+            Assign PR / Tugas
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("editor")}
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === "editor"
+                ? "border-[#c04954] bg-[#c04954] text-white"
+                : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+            }`}
+          >
+            <BookPlus className="h-4 w-4" />
+            Editor Kurikulum
+          </button>
+        </div>
+      </div>
+
+      {/* Class Selector */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-xs font-semibold text-[#667085]">
+            Kelas:
+          </span>
+          {classes.map((cls) => (
+            <button
+              key={cls.id}
+              type="button"
+              onClick={() => setSelectedClassId(cls.id)}
+              className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                selectedClassId === cls.id
+                  ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
+                  : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+              }`}
+            >
+              {cls.name} ({students.filter((s) => s.classId === cls.id).length})
+            </button>
+          ))}
+        </div>
+        {tab === "monitor" && (
+          <button
+            type="button"
+            onClick={exportClassCsv}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export Laporan CSV
+          </button>
+        )}
+      </div>
+
+      {/* TAB 1: MONITORING */}
+      {tab === "monitor" && (
+        <div className="grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <div className="space-y-4">
+            <div className="overflow-x-auto rounded-xl border border-[#e4dfd8] bg-white">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="border-b border-[#cfc8be] bg-[#f7f5f2] text-xs font-semibold text-[#525b6c]">
+                  <tr>
+                    <th className="px-4 py-3">Nama Siswa</th>
+                    <th className="px-3 py-3">XP Mingguan</th>
+                    <th className="px-3 py-3">Streak</th>
+                    <th className="px-3 py-3">Rating</th>
+                    <th className="px-3 py-3">Aktivitas</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e4dfd8]">
+                  {classStudents.map((stu) => {
+                    const selected = inspectedStudent?.id === stu.id;
+                    return (
+                      <tr
+                        key={stu.id}
+                        className={
+                          selected ? "bg-[#fdf2f3]" : "hover:bg-[#f7f5f2]"
+                        }
+                      >
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedStudentId(stu.id)}
+                            aria-pressed={selected}
+                            className="text-left font-bold text-[#161b26] hover:text-[#a4343f] hover:underline"
+                          >
+                            {stu.name}
+                          </button>
+                          <p className="text-xs text-[#667085]">
+                            @{stu.username} · {stu.age} thn · {getSsciTitle(stu.xp).name}
+                          </p>
+                        </td>
+                        <td className="px-3 py-3 font-mono text-xs font-bold text-[#a4343f] tabular-nums">
+                          {stu.weeklyXp} XP
+                        </td>
+                        <td className="px-3 py-3 font-mono text-xs text-[#161b26] tabular-nums">
+                          {stu.streak} hr
+                        </td>
+                        <td className="px-3 py-3 font-mono text-xs font-bold text-[#161b26] tabular-nums">
+                          {stu.puzzleRating}
+                        </td>
+                        <td className="px-3 py-3 text-xs text-[#525b6c]">
+                          {stu.lastActive}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newStuName.trim()) return;
+                setNewStuFeedback(null);
+                const uname = `${newStuName
+                  .trim()
+                  .toLowerCase()
+                  .replace(/[^a-z0-9]+/g, ".")
+                  .replace(/^\.+|\.+$/g, "")}.ssci`;
+                const stuId = `stu-${Date.now()}`;
+
+                try {
+                  const res = await fetch("/api/auth/users", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "create",
+                      username: uname,
+                      name: newStuName.trim(),
+                      password: newStuPassword,
+                      studentId: stuId,
+                    }),
+                  });
+                  const data = (await res.json()) as {
+                    ok?: boolean;
+                    error?: string;
+                  };
+                  if (!res.ok || !data.ok) {
+                    setNewStuFeedback(
+                      data.error ?? "Gagal membuat akun login siswa."
+                    );
+                    return;
+                  }
+                  addStudent(
+                    newStuName.trim(),
+                    uname,
+                    Number(newStuAge) || 9,
+                    selectedClassId
+                  );
+                  setNewStuFeedback(
+                    `Akun login @${uname} (password: ${newStuPassword}) aktif dan siap dipakai masuk.`
+                  );
+                  setNewStuName("");
+                } catch {
+                  setNewStuFeedback("Gagal menghubungi server akun.");
+                }
+              }}
+              className="space-y-3 rounded-xl border border-[#e4dfd8] bg-white p-5"
+            >
+              <h2 className="text-sm font-bold text-[#161b26]">
+                Tambah akun login siswa baru
+              </h2>
+              <div className="grid gap-3 sm:grid-cols-[1fr_88px_140px_auto] sm:items-end">
+                <div>
+                  <label
+                    htmlFor="coach-new-stu-name"
+                    className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                  >
+                    Nama lengkap siswa
+                  </label>
+                  <input
+                    id="coach-new-stu-name"
+                    type="text"
+                    value={newStuName}
+                    onChange={(e) => setNewStuName(e.target.value)}
+                    placeholder="Contoh: Dafa Ramadhan"
+                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="coach-new-stu-age"
+                    className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                  >
+                    Usia
+                  </label>
+                  <input
+                    id="coach-new-stu-age"
+                    type="number"
+                    min={5}
+                    max={18}
+                    value={newStuAge}
+                    onChange={(e) => setNewStuAge(e.target.value)}
+                    className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-2 text-sm text-[#161b26] tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="coach-new-stu-pass"
+                    className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                  >
+                    Password awal
+                  </label>
+                  <input
+                    id="coach-new-stu-pass"
+                    type="text"
+                    value={newStuPassword}
+                    onChange={(e) => setNewStuPassword(e.target.value)}
+                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-md bg-[#c04954] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Daftarkan
+                </button>
+              </div>
+              {newStuFeedback && (
+                <p className="rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3 py-2 text-xs font-semibold text-[#a4343f]">
+                  {newStuFeedback}
+                </p>
+              )}
+            </form>
+          </div>
+
+          {inspectedStudent && (
+            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+              <div className="flex items-baseline justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-[#161b26]">
+                    {inspectedStudent.name}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#667085]">
+                    Kelemahan tema taktik untuk bahan kelas berikutnya.
+                  </p>
+                </div>
+                <span className="notation-chip">
+                  ELO {inspectedStudent.puzzleRating}
+                </span>
+              </div>
+
+              <div className="mt-4 divide-y divide-[#e4dfd8]">
+                {weaknessRows.slice(0, 6).map((row) => {
+                  const isWeak = row.acc !== null && row.acc < 60;
+                  return (
+                    <div key={row.theme} className="py-3 first:pt-1 last:pb-0">
+                      <div className="flex items-center justify-between text-xs font-semibold text-[#161b26]">
+                        <span className="inline-flex items-center gap-1.5">
+                          {isWeak && (
+                            <AlertTriangle className="h-3.5 w-3.5 text-[#a4343f]" />
+                          )}
+                          {PUZZLE_THEME_LABELS[row.theme].id}
+                        </span>
+                        <span
+                          className={`font-mono tabular-nums ${
+                            isWeak ? "text-[#a4343f]" : "text-[#176644]"
+                          }`}
+                        >
+                          {row.acc !== null ? `${row.acc}%` : "Belum dicoba"}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#f1ede8]">
+                        <div
+                          className={`h-full rounded-full ${
+                            isWeak ? "bg-[#c04954]" : "bg-[#176644]"
+                          }`}
+                          style={{ width: `${row.acc ?? 0}%` }}
+                        />
+                      </div>
+                      <p className="mt-1 text-xs text-[#667085] tabular-nums">
+                        {row.solved} benar dari {row.attempts} percobaan
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: ASSIGNMENTS */}
+      {tab === "assignments" && (
+        <div className="grid items-start gap-6 lg:grid-cols-[1.15fr_1fr]">
+          <form
+            onSubmit={handlePublishAssignment}
+            className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-5"
+          >
+            <h2 className="font-display text-lg font-bold text-[#161b26]">
+              Buat PR / Tugas Mingguan
+            </h2>
+
+            <div>
+              <label
+                htmlFor="asg-title"
+                className="mb-1 block text-xs font-semibold text-[#161b26]"
+              >
+                Judul PR / Tugas
+              </label>
+              <input
+                id="asg-title"
+                type="text"
+                value={asgTitle}
+                onChange={(e) => setAsgTitle(e.target.value)}
+                className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                required
+              />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="asg-due"
+                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                >
+                  Batas Waktu (Deadline)
+                </label>
+                <input
+                  id="asg-due"
+                  type="date"
+                  value={asgDueDate}
+                  onChange={(e) => setAsgDueDate(e.target.value)}
+                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="asg-count"
+                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                >
+                  Target Jumlah Puzzle
+                </label>
+                <input
+                  id="asg-count"
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={asgPuzzleCount}
+                  onChange={(e) => setAsgPuzzleCount(Number(e.target.value))}
+                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26] tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="asg-lesson"
+                className="mb-1 block text-xs font-semibold text-[#161b26]"
+              >
+                Materi Interaktif Wajib
+              </label>
+              <select
+                id="asg-lesson"
+                value={asgLessonId}
+                onChange={(e) => setAsgLessonId(e.target.value)}
+                className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+              >
+                <option value="">(Tanpa Materi)</option>
+                {lessons.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    [{l.track}] {l.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="asg-theme"
+                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                >
+                  Tema Puzzle Taktik
+                </label>
+                <select
+                  id="asg-theme"
+                  value={asgTheme}
+                  onChange={(e) => setAsgTheme(e.target.value as PuzzleTheme)}
+                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                >
+                  {(Object.keys(PUZZLE_THEME_LABELS) as PuzzleTheme[]).map((t) => (
+                    <option key={t} value={t}>
+                      {PUZZLE_THEME_LABELS[t].id} ({PUZZLE_THEME_LABELS[t].en})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="asg-drill"
+                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                >
+                  Drill vs Bot (Opsional)
+                </label>
+                <select
+                  id="asg-drill"
+                  value={asgDrillId}
+                  onChange={(e) => setAsgDrillId(e.target.value)}
+                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                >
+                  <option value="">(Tanpa Drill)</option>
+                  {drills.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {asgToast && (
+              <div className="flex items-center gap-2 rounded-md border border-[#bfe6d2] bg-[#edf8f2] px-3.5 py-2.5 text-xs font-semibold text-[#176644]">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                {asgToast}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="flex min-h-[42px] w-full items-center justify-center rounded-md bg-[#c04954] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#a73a44]"
+            >
+              Kirim PR ke Kelas Sekarang
+            </button>
+          </form>
+
+          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+            <h2 className="font-display text-lg font-bold text-[#161b26]">
+              Daftar PR aktif di kelas ini
+            </h2>
+            <div className="mt-3 divide-y divide-[#e4dfd8]">
+              {assignments
+                .filter((a) => a.classId === selectedClassId)
+                .map((asg) => {
+                  const doneCount = classStudents.filter(
+                    (s) => s.assignmentProgress[asg.id]?.completed
+                  ).length;
+                  return (
+                    <div key={asg.id} className="py-3.5 first:pt-1 last:pb-0">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-sm font-bold text-[#161b26]">
+                          {asg.title}
+                        </p>
+                        <span className="notation-chip shrink-0">
+                          {doneCount}/{classStudents.length} tuntas
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-[#667085] tabular-nums">
+                        Tenggat: {asg.dueDate} · Bonus +{asg.xpBonus} XP
+                      </p>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: CURRICULUM EDITOR */}
+      {tab === "editor" && (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(300px,460px)_1fr]">
+          <div className="space-y-3">
+            <ChessBoard
+              fen={edBoardFen}
+              interactive={true}
+              onMove={handleEditorBoardMove}
+              sizeClass="w-full max-w-[460px]"
+            />
+            <div className="rounded-xl border border-[#e4dfd8] bg-white p-4 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-[#161b26]">
+                  Langkah solusi terekam ({edRecordedMoves.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEdBoardFen(edFenInput);
+                    setEdRecordedMoves([]);
+                  }}
+                  className="font-semibold text-[#a4343f] hover:underline"
+                >
+                  Reset Rekaman
+                </button>
+              </div>
+              <p className="mt-1.5 font-mono text-xs font-semibold text-[#161b26]">
+                {edRecordedMoves.length > 0
+                  ? edRecordedMoves.join(" → ")
+                  : "Gerakkan buah di papan untuk merekam langkah kunci."}
+              </p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={handlePublishCurriculum}
+            className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-bold text-[#161b26]">
+                Editor Kurikulum (FEN / PGN)
+              </h2>
+              <div className="flex rounded-md border border-[#cfc8be] bg-[#f7f5f2] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setEditorKind("lesson")}
+                  className={`rounded px-3 py-1.5 text-xs font-semibold ${
+                    editorKind === "lesson"
+                      ? "bg-[#c04954] text-white"
+                      : "text-[#525b6c]"
+                  }`}
+                >
+                  Materi Baru
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditorKind("puzzle")}
+                  className={`rounded px-3 py-1.5 text-xs font-semibold ${
+                    editorKind === "puzzle"
+                      ? "bg-[#c04954] text-white"
+                      : "text-[#525b6c]"
+                  }`}
+                >
+                  Puzzle Custom
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="ed-title"
+                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                >
+                  Judul Materi / Soal
+                </label>
+                <input
+                  id="ed-title"
+                  type="text"
+                  value={edTitle}
+                  onChange={(e) => setEdTitle(e.target.value)}
+                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                />
+              </div>
+              {editorKind === "lesson" ? (
+                <div>
+                  <label
+                    htmlFor="ed-track"
+                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  >
+                    Level Kurikulum
+                  </label>
+                  <select
+                    id="ed-track"
+                    value={edTrack}
+                    onChange={(e) =>
+                      setEdTrack(
+                        e.target.value as
+                          | "Pemula"
+                          | "Taktik Dasar"
+                          | "Endgame & Strategi"
+                      )
+                    }
+                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  >
+                    <option value="Pemula">01 Basic (Pemula)</option>
+                    <option value="Taktik Dasar">02 Intermediate (Taktik)</option>
+                    <option value="Endgame & Strategi">03 Advance (Endgame)</option>
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label
+                    htmlFor="ed-theme"
+                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  >
+                    Tema Taktik
+                  </label>
+                  <select
+                    id="ed-theme"
+                    value={edTheme}
+                    onChange={(e) => setEdTheme(e.target.value as PuzzleTheme)}
+                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  >
+                    {(Object.keys(PUZZLE_THEME_LABELS) as PuzzleTheme[]).map((t) => (
+                      <option key={t} value={t}>
+                        {PUZZLE_THEME_LABELS[t].id} ({PUZZLE_THEME_LABELS[t].en})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="ed-fen"
+                className="mb-1 block text-xs font-semibold text-[#161b26]"
+              >
+                Posisi Awal (FEN)
+              </label>
+              <input
+                id="ed-fen"
+                type="text"
+                value={edFenInput}
+                onChange={(e) => handleLoadFen(e.target.value)}
+                className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 font-mono text-xs text-[#161b26]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="ed-pgn"
+                className="mb-1 block text-xs font-semibold text-[#161b26]"
+              >
+                Import cepat dari PGN
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="ed-pgn"
+                  type="text"
+                  value={edPgnInput}
+                  onChange={(e) => setEdPgnInput(e.target.value)}
+                  placeholder="1. e4 e5 2. Nf3 Nc6 3. Bc4"
+                  className="flex-1 rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                />
+                <button
+                  type="button"
+                  onClick={handleImportPgn}
+                  className="rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                >
+                  Import PGN
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="ed-instruction"
+                className="mb-1 block text-xs font-semibold text-[#161b26]"
+              >
+                Instruksi / Penjelasan Coach Pipo
+              </label>
+              <textarea
+                id="ed-instruction"
+                rows={2}
+                value={edInstruction}
+                onChange={(e) => setEdInstruction(e.target.value)}
+                className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+              />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="ed-hint"
+                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                >
+                  Teks Petunjuk (Hint)
+                </label>
+                <input
+                  id="ed-hint"
+                  type="text"
+                  value={edHint}
+                  onChange={(e) => setEdHint(e.target.value)}
+                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                />
+              </div>
+              {editorKind === "lesson" && (
+                <div>
+                  <label
+                    htmlFor="ed-video-url"
+                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  >
+                    Link Embed Video YouTube (Opsional)
+                  </label>
+                  <input
+                    id="ed-video-url"
+                    type="url"
+                    value={edVideoUrl}
+                    onChange={(e) => setEdVideoUrl(e.target.value)}
+                    placeholder="https://www.youtube.com/embed/..."
+                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  />
+                </div>
+              )}
+            </div>
+
+            {edStatus && (
+              <p className="rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3.5 py-2 text-xs font-semibold text-[#a4343f]">
+                {edStatus}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="flex min-h-[42px] w-full items-center justify-center rounded-md bg-[#c04954] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#a73a44]"
+            >
+              Simpan ke Portal Siswa
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

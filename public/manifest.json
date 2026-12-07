@@ -1,0 +1,17 @@
+{
+  "name": "SSCI Learn — Sekolah Satya Catur Indonesia",
+  "short_name": "SSCI Learn",
+  "description": "Platform pembelajaran catur digital interaktif Sekolah Satya Catur Indonesia.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fcf8f8",
+  "theme_color": "#DC6B74",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/ssci-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
