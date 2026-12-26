@@ -1,13 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree } from "next/font/google";
+import "@fontsource-variable/figtree";
 import "./globals.css";
-
-const figtree = Figtree({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800", "900"],
-  variable: "--font-figtree",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "SSCI Learn — Sekolah Satya Catur Indonesia",
@@ -26,7 +19,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={figtree.variable}>
+    <html lang="id">
       <body className="min-h-screen bg-[#f7f5f2] font-sans text-[#161b26] antialiased">
         {children}
       </body>
