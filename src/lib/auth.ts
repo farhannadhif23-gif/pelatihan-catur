@@ -246,12 +246,12 @@ async function requireAccountDb() {
   return db;
 }
 
-function useAccountDatabase(): boolean {
+function requiresAccountDatabase(): boolean {
   return isPostgresConfigured() || process.env.VERCEL === "1";
 }
 
 async function findAccount(username: string): Promise<StoredAccount | undefined> {
-  if (!useAccountDatabase()) return getAccountMap().get(username);
+  if (!requiresAccountDatabase()) return getAccountMap().get(username);
   const db = await requireAccountDb();
   const [row] = await db.select().from(ssciUsers).where(eq(ssciUsers.username, username));
   return row ? fromUserRow(row) ?? undefined : undefined;
@@ -261,7 +261,7 @@ async function updateAccounts<T>(
   change: (accounts: Map<string, StoredAccount>) => T,
   newStudents?: NewStudentDetails
 ): Promise<T> {
-  if (!useAccountDatabase()) {
+  if (!requiresAccountDatabase()) {
     const original = getAccountMap();
     const accounts = new Map(Array.from(original, ([username, account]) => [username, { ...account }]));
     const result = change(accounts);
@@ -345,7 +345,7 @@ function sameAccounts(original: Map<string, StoredAccount>, accounts: Map<string
 
 async function findLoginAccount(username: string, password: string) {
   const account = await findAccount(username);
-  if (account || username !== "admin@ssci.id" || !useAccountDatabase()) return account;
+  if (account || username !== "admin@ssci.id" || !requiresAccountDatabase()) return account;
   const initialPassword = process.env.ADMIN_INITIAL_PASSWORD?.trim();
   if (!initialPassword || initialPassword.length < 16 || initialPassword.length > MAX_PASSWORD_LENGTH) return undefined;
   const candidate = crypto.createHash("sha256").update(password).digest();
@@ -443,7 +443,7 @@ function clearAllFailedLoginsForUser(username: string) {
 }
 
 async function clearAccountLoginAttempts(username: string) {
-  if (!useAccountDatabase()) {
+  if (!requiresAccountDatabase()) {
     clearAllFailedLoginsForUser(username);
     return;
   }
@@ -457,7 +457,7 @@ export async function reserveLoginAttempt(
   maxAttempts = MAX_ATTEMPTS,
   windowMs = LOCK_WINDOW_MS
 ) {
-  if (!useAccountDatabase()) {
+  if (!requiresAccountDatabase()) {
     const status = checkLoginRateLimit(key, maxAttempts);
     const remaining = status.allowed ? recordFailedLogin(key, maxAttempts, windowMs) : 0;
     return { ...status, remaining };
@@ -487,7 +487,7 @@ export async function reserveLoginAttempt(
 }
 
 export async function clearLoginAttempt(key: string) {
-  if (!useAccountDatabase()) {
+  if (!requiresAccountDatabase()) {
     clearFailedLogins(key);
     return;
   }
@@ -588,7 +588,7 @@ export async function changeOwnPassword(
 }
 
 export async function listAllAccounts(): Promise<SafeAccountInfo[]> {
-  if (!useAccountDatabase()) return Array.from(getAccountMap().values()).map(toSafeAccount);
+  if (!requiresAccountDatabase()) return Array.from(getAccountMap().values()).map(toSafeAccount);
   const db = await requireAccountDb();
   const rows = await db.select().from(ssciUsers);
   return rows.map(fromUserRow).filter((account) => account !== null).map(toSafeAccount);
