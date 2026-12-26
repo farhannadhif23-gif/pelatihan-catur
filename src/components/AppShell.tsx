@@ -1,91 +1,534 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
+  BarChart3,
   BookOpen,
   Bot,
+  Brain,
+  Compass,
   GraduationCap,
   LayoutDashboard,
   LogOut,
+  MessageSquare,
   ShieldCheck,
   Target,
+  User,
   UserCheck,
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { AdminDashboard } from "@/components/AdminDashboard";
-import { CoachDashboard } from "@/components/CoachDashboard";
-import { LessonsView } from "@/components/LessonsView";
-import { PracticeBotView } from "@/components/PracticeBotView";
-import { PuzzlesView } from "@/components/PuzzlesView";
-import { StudentDashboard } from "@/components/StudentDashboard";
+import type { IncomingGameForReview } from "@/components/GameReviewView";
 import type { SessionUser } from "@/lib/auth";
-import { useSsci } from "@/lib/store";
-import type { PuzzleTheme } from "@/types/ssci";
+import { SsciProvider, useSsci } from "@/lib/store";
+import type { WorkspaceSnapshotPayload } from "@/lib/workspace-snapshot";
+import type { Lesson, PuzzleTheme } from "@/types/ssci";
 
-type StudentTab = "home" | "lessons" | "puzzles" | "practice";
-type PortalView = "admin" | "coach" | "student";
+function ViewLoadingCard({ label }: { label: string }) {
+  return (
+    <div
+      aria-busy="true"
+      aria-label={`Memuat ${label}`}
+      className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-6"
+    >
+      <div className="flex items-center justify-between gap-4">
+        <div className="h-5 w-44 animate-pulse rounded bg-[#efeae3]" />
+        <div className="h-4 w-24 animate-pulse rounded bg-[#f4efe8]" />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="h-20 animate-pulse rounded-lg bg-[#faf8f5]" />
+        <div className="h-20 animate-pulse rounded-lg bg-[#faf8f5]" />
+        <div className="h-20 animate-pulse rounded-lg bg-[#faf8f5]" />
+      </div>
+      <p className="text-xs font-medium text-[#667085]">Memuat {label}…</p>
+    </div>
+  );
+}
+
+const loadAdminDashboard = () =>
+  import("@/components/AdminDashboard").then((m) => ({
+    default: m.AdminDashboard,
+  }));
+const loadCoachDashboard = () =>
+  import("@/components/CoachDashboard").then((m) => ({
+    default: m.CoachDashboard,
+  }));
+const loadStudentDashboard = () =>
+  import("@/components/StudentDashboard").then((m) => ({
+    default: m.StudentDashboard,
+  }));
+const loadLessonsView = () =>
+  import("@/components/LessonsView").then((m) => ({
+    default: m.LessonsView,
+  }));
+const loadPuzzlesView = () =>
+  import("@/components/PuzzlesView").then((m) => ({
+    default: m.PuzzlesView,
+  }));
+const loadPracticeBotView = () =>
+  import("@/components/PracticeBotView").then((m) => ({
+    default: m.PracticeBotView,
+  }));
+const loadGameReviewView = () =>
+  import("@/components/GameReviewView").then((m) => ({
+    default: m.GameReviewView,
+  }));
+const loadSrsReviewView = () =>
+  import("@/components/SrsReviewView").then((m) => ({
+    default: m.SrsReviewView,
+  }));
+const loadBoardVisionView = () =>
+  import("@/components/BoardVisionView").then((m) => ({
+    default: m.BoardVisionView,
+  }));
+const loadStudentProfileView = () =>
+  import("@/components/StudentProfileView").then((m) => ({
+    default: m.StudentProfileView,
+  }));
+const loadPlacementQuizModal = () =>
+  import("@/components/PlacementQuizModal").then((m) => ({
+    default: m.PlacementQuizModal,
+  }));
+
+const AdminDashboard = dynamic(loadAdminDashboard, {
+  loading: () => <ViewLoadingCard label="Panel Admin Sekolah" />,
+});
+const CoachDashboard = dynamic(loadCoachDashboard, {
+  loading: () => <ViewLoadingCard label="Coach LMS & Editor" />,
+});
+const StudentDashboard = dynamic(loadStudentDashboard, {
+  loading: () => <ViewLoadingCard label="Beranda Siswa" />,
+});
+const LessonsView = dynamic(loadLessonsView, {
+  loading: () => <ViewLoadingCard label="Materi Interaktif" />,
+});
+const PuzzlesView = dynamic(loadPuzzlesView, {
+  loading: () => <ViewLoadingCard label="Latihan Teka-Teki" />,
+});
+const PracticeBotView = dynamic(loadPracticeBotView, {
+  loading: () => <ViewLoadingCard label="Lawan Bot AI" />,
+});
+const GameReviewView = dynamic(loadGameReviewView, {
+  loading: () => <ViewLoadingCard label="Analisis Partai" />,
+});
+const SrsReviewView = dynamic(loadSrsReviewView, {
+  loading: () => <ViewLoadingCard label="Latihan Ulang SRS" />,
+});
+const BoardVisionView = dynamic(loadBoardVisionView, {
+  loading: () => <ViewLoadingCard label="Visi Papan" />,
+});
+const StudentProfileView = dynamic(loadStudentProfileView, {
+  loading: () => <ViewLoadingCard label="Profil & Rapor" />,
+});
+const PlacementQuizModal = dynamic(loadPlacementQuizModal);
+
+export type StudentTab =
+  | "home"
+  | "lessons"
+  | "puzzles"
+  | "practice"
+  | "review"
+  | "srs"
+  | "vision"
+  | "profile";
+export type PortalView = "admin" | "coach" | "student";
+
+const VALID_TABS: StudentTab[] = [
+  "home",
+  "lessons",
+  "puzzles",
+  "practice",
+  "review",
+  "srs",
+  "vision",
+  "profile",
+];
 
 interface AppShellProps {
   sessionUser: SessionUser;
+  initialPortal?: PortalView;
+  initialTab?: StudentTab;
+  initialLessonId?: string | null;
+  initialPuzzleId?: string | null;
+  initialWorkspace?: WorkspaceSnapshotPayload | null;
 }
 
-export function AppShell({ sessionUser }: AppShellProps) {
+export function AppShell(props: AppShellProps) {
+  const { id, role, studentId } = props.sessionUser;
+  const session = useMemo(() => ({ id, role, studentId }), [id, role, studentId]);
+  return (
+    <SsciProvider
+      key={id}
+      initialSession={session}
+      initialWorkspace={props.initialWorkspace ?? null}
+    >
+      <PortalShell {...props} />
+    </SsciProvider>
+  );
+}
+
+function PortalShell({
+  sessionUser,
+  initialPortal,
+  initialTab,
+  initialLessonId,
+  initialPuzzleId,
+  initialWorkspace,
+}: AppShellProps) {
   const router = useRouter();
   const isAdmin = sessionUser.role === "admin";
-  const isCoach = sessionUser.role === "coach";
-  const isStaff = isAdmin || isCoach;
+  const isStaff = isAdmin;
 
   const {
     students,
     activeStudent,
+    workspaceReady,
+    workspaceLoadFailed,
+    retryWorkspaceLoad,
+    syncStatus,
+    retryWorkspaceSync,
     setActiveStudentId,
     setRole,
     soundMuted,
+    ttsEnabled,
+    boardTheme,
     toggleSoundMuted,
+    toggleTtsEnabled,
+    completePlacementQuiz,
   } = useSsci();
 
-  const [portalView, setPortalView] = useState<PortalView>(
-    isAdmin ? "admin" : isCoach ? "coach" : "student"
+  const defaultPortal: PortalView = initialPortal
+    ? isAdmin
+      ? initialPortal
+      : "student"
+    : isAdmin
+    ? "admin"
+    : "student";
+
+  const [portalView, setPortalViewState] = useState<PortalView>(defaultPortal);
+  const [activeTab, setActiveTabState] = useState<StudentTab>(
+    initialTab && VALID_TABS.includes(initialTab) ? initialTab : "home"
   );
-  const [activeTab, setActiveTab] = useState<StudentTab>("home");
-  const [deepLessonId, setDeepLessonId] = useState<string | null>(null);
-  const [deepPuzzleTheme, setDeepPuzzleTheme] = useState<PuzzleTheme | null>(null);
+  const [deepLessonId, setDeepLessonId] = useState<string | null>(
+    initialLessonId ?? null
+  );
+  const [deepLessonTrack, setDeepLessonTrack] = useState<
+    Lesson["track"] | null
+  >(null);
+  const [deepPuzzleTheme, setDeepPuzzleTheme] = useState<PuzzleTheme | null>(
+    null
+  );
+  const [deepPuzzleId, setDeepPuzzleId] = useState<string | null>(
+    initialPuzzleId ?? null
+  );
   const [deepDrillId, setDeepDrillId] = useState<string | null>(null);
+  const [incomingReviewGame, setIncomingReviewGame] =
+    useState<IncomingGameForReview | null>(null);
+  const [srsDueCount, setSrsDueCount] = useState(
+    () => initialWorkspace?.srsDueCount ?? 0
+  );
+  const [placementOpen, setPlacementOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  // Strictly enforce RBAC identity
+  const effectiveView: PortalView = isAdmin ? portalView : "student";
+  const lastSrsFetchRef = useRef<{ studentId: string; at: number }>({
+    studentId: initialWorkspace ? activeStudent.id : "",
+    at: initialWorkspace ? Date.now() : 0,
+  });
+
+  // Track mounted state ONLY for stateful live-session views (practice game & PGN review)
+  const [keepMountedSessions, setKeepMountedSessions] = useState<{
+    practice: boolean;
+    review: boolean;
+  }>(() => ({
+    practice: defaultPortal === "student" && initialTab === "practice",
+    review: defaultPortal === "student" && initialTab === "review",
+  }));
+
   useEffect(() => {
-    if (!isStaff) {
+    if (effectiveView !== "student") return;
+    if (activeTab === "practice" && !keepMountedSessions.practice) {
+      setKeepMountedSessions((prev) => ({ ...prev, practice: true }));
+    } else if (activeTab === "review" && !keepMountedSessions.review) {
+      setKeepMountedSessions((prev) => ({ ...prev, review: true }));
+    }
+  }, [effectiveView, activeTab, keepMountedSessions.practice, keepMountedSessions.review]);
+
+  // Idle background pre-warming of most likely sibling tab chunks after mount
+  useEffect(() => {
+    const warm = () => {
+      if (isAdmin) {
+        void loadCoachDashboard();
+        void loadStudentDashboard();
+      } else {
+        void loadLessonsView();
+        void loadPuzzlesView();
+        void loadPracticeBotView();
+      }
+    };
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      const idleId = w.requestIdleCallback(warm, { timeout: 1500 });
+      return () => w.cancelIdleCallback?.(idleId);
+    }
+    const timer = window.setTimeout(warm, 900);
+    return () => window.clearTimeout(timer);
+  }, [isAdmin]);
+
+  const preloadTab = useCallback((tab: StudentTab) => {
+    switch (tab) {
+      case "home":
+        void loadStudentDashboard();
+        break;
+      case "lessons":
+        void loadLessonsView();
+        break;
+      case "puzzles":
+        void loadPuzzlesView();
+        break;
+      case "practice":
+        void loadPracticeBotView();
+        break;
+      case "review":
+        void loadGameReviewView();
+        break;
+      case "srs":
+        void loadSrsReviewView();
+        break;
+      case "vision":
+        void loadBoardVisionView();
+        break;
+      case "profile":
+        void loadStudentProfileView();
+        break;
+    }
+  }, []);
+
+  const preloadPortal = useCallback(
+    (portal: PortalView) => {
+      if (portal === "admin") {
+        void loadAdminDashboard();
+      } else if (portal === "coach") {
+        void loadCoachDashboard();
+      } else {
+        preloadTab(activeTab);
+      }
+    },
+    [activeTab, preloadTab]
+  );
+
+  // Sync query params with browser history so Refresh, Back/Forward & shared deep links work!
+  const pushUrlState = useCallback(
+    (nextPortal: PortalView, nextTab: StudentTab, extra?: Record<string, string | null>) => {
+      if (typeof window === "undefined") return;
+      const targetPath =
+        nextPortal === "admin"
+          ? "/admin"
+          : nextPortal === "coach"
+          ? "/coach"
+          : "/learn";
+      const params = new URLSearchParams();
+      if (nextPortal === "student" && nextTab !== "home") {
+        params.set("tab", nextTab);
+      }
+      if (extra) {
+        for (const [k, v] of Object.entries(extra)) {
+          if (v) params.set(k, v);
+        }
+      }
+      const qs = params.toString();
+      const nextUrl = qs ? `${targetPath}?${qs}` : targetPath;
+      if (window.location.pathname + window.location.search !== nextUrl) {
+        window.history.pushState({ portal: nextPortal, tab: nextTab }, "", nextUrl);
+      }
+    },
+    []
+  );
+
+  const setPortalView = useCallback(
+    (next: PortalView) => {
+      startTransition(() => {
+        setPortalViewState(next);
+      });
+      pushUrlState(next, activeTab);
+    },
+    [activeTab, pushUrlState]
+  );
+
+  const setActiveTab = useCallback(
+    (next: StudentTab, extra?: Record<string, string | null>) => {
+      startTransition(() => {
+        setActiveTabState(next);
+      });
+      pushUrlState("student", next, extra);
+    },
+    [pushUrlState]
+  );
+
+  const handleOpenCoachLms = useCallback(() => setPortalView("coach"), [setPortalView]);
+  const handleOpenLesson = useCallback(
+    (lessonId: string) => {
+      setDeepLessonTrack(null);
+      setDeepLessonId(lessonId);
+      setActiveTab("lessons", { lesson: lessonId });
+    },
+    [setActiveTab]
+  );
+  const handleOpenLessonTrack = useCallback(
+    (track: Lesson["track"]) => {
+      setDeepLessonId(null);
+      setDeepLessonTrack(track);
+      setActiveTab("lessons");
+    },
+    [setActiveTab]
+  );
+  const handleOpenPuzzleTheme = useCallback(
+    (theme?: PuzzleTheme) => {
+      setDeepPuzzleId(null);
+      setDeepPuzzleTheme(theme ?? null);
+      setActiveTab("puzzles");
+    },
+    [setActiveTab]
+  );
+  const handleOpenPuzzleById = useCallback(
+    (puzzleId: string) => {
+      setDeepPuzzleTheme(null);
+      setDeepPuzzleId(puzzleId);
+      setActiveTab("puzzles", { puzzle: puzzleId });
+    },
+    [setActiveTab]
+  );
+  const handleOpenDrill = useCallback(
+    (drillId?: string) => {
+      setDeepDrillId(drillId ?? null);
+      setActiveTab("practice");
+    },
+    [setActiveTab]
+  );
+  const handleOpenPlacement = useCallback(() => setPlacementOpen(true), []);
+  const handleNavigateTab = useCallback(
+    (tab: StudentTab) => setActiveTab(tab),
+    [setActiveTab]
+  );
+  const handleClearLessonInitial = useCallback(() => {
+    setDeepLessonId(null);
+    setDeepLessonTrack(null);
+  }, []);
+  const handleClearPuzzleInitial = useCallback(() => {
+    setDeepPuzzleTheme(null);
+    setDeepPuzzleId(null);
+  }, []);
+  const handleClearDrillInitial = useCallback(() => setDeepDrillId(null), []);
+  const handleClearIncoming = useCallback(() => setIncomingReviewGame(null), []);
+  const handleOpenSrs = useCallback(() => setActiveTab("srs"), [setActiveTab]);
+  const handleAnalyzeGame = useCallback(
+    (game: IncomingGameForReview) => {
+      setIncomingReviewGame(game);
+      setActiveTab("review");
+    },
+    [setActiveTab]
+  );
+
+  // Read URL query on mount & listen for Back/Forward navigation
+  useEffect(() => {
+    function syncFromLocation() {
+      const path = window.location.pathname;
+      const params = new URLSearchParams(window.location.search);
+      const viewParam = params.get("view") as PortalView | null;
+      const tabParam = params.get("tab") as StudentTab | null;
+      const lessonParam = params.get("lesson");
+      const puzzleParam = params.get("puzzle");
+
+      if (path === "/admin" || viewParam === "admin") {
+        if (isAdmin) setPortalViewState("admin");
+      } else if (path === "/coach" || viewParam === "coach") {
+        if (isStaff) setPortalViewState("coach");
+      } else if (path === "/learn" || viewParam === "student") {
+        setPortalViewState("student");
+      }
+
+      const requestedTab = tabParam && VALID_TABS.includes(tabParam) ? tabParam : "home";
+      setActiveTabState(puzzleParam ? "puzzles" : lessonParam ? "lessons" : requestedTab);
+      setDeepLessonId(lessonParam);
+      setDeepPuzzleId(puzzleParam);
+      setDeepLessonTrack(null);
+      setDeepPuzzleTheme(null);
+      setDeepDrillId(null);
+    }
+
+    syncFromLocation();
+    window.addEventListener("popstate", syncFromLocation);
+    return () => window.removeEventListener("popstate", syncFromLocation);
+  }, [isAdmin, isStaff]);
+
+  // Fetch student's live SRS due count badge (throttled across fast tab switches)
+  useEffect(() => {
+    if (!activeStudent.id) return;
+    const now = Date.now();
+    const isRelevantTab = activeTab === "home" || activeTab === "srs";
+    const sameStudent = lastSrsFetchRef.current.studentId === activeStudent.id;
+    const recentlyFetched = now - lastSrsFetchRef.current.at < 15_000;
+    if (sameStudent && (!isRelevantTab || recentlyFetched)) {
+      return;
+    }
+    lastSrsFetchRef.current = { studentId: activeStudent.id, at: now };
+    fetch(`/api/srs/due?studentId=${encodeURIComponent(activeStudent.id)}`, {
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { stats?: { due?: number } } | null) => {
+        if (data?.stats && typeof data.stats.due === "number") {
+          setSrsDueCount(data.stats.due);
+        }
+      })
+      .catch(() => {});
+  }, [activeStudent.id, activeTab]);
+
+  // Strictly enforce RBAC identity (2 roles: student & admin)
+  useEffect(() => {
+    if (!isAdmin) {
       setRole("student");
       if (sessionUser.studentId) {
         setActiveStudentId(sessionUser.studentId);
       }
     } else {
-      setRole(portalView === "student" ? "student" : "coach");
+      setRole(effectiveView === "student" ? "student" : "admin");
     }
-  }, [isStaff, sessionUser.studentId, portalView, setActiveStudentId, setRole]);
+  }, [isAdmin, sessionUser.studentId, effectiveView, setActiveStudentId, setRole]);
 
   async function handleLogout() {
     setLoggingOut(true);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
+      try {
+        window.localStorage.removeItem("ssci_learn_state_v5");
+      } catch {
+        // ignore storage errors
+      }
       router.replace("/");
       router.refresh();
     }
   }
 
-  const effectiveView: PortalView = isAdmin
-    ? portalView
-    : isCoach
-    ? portalView === "admin"
-      ? "coach"
-      : portalView
-    : "student";
-
-  const navItems: { id: StudentTab; label: string; icon: React.ReactNode }[] = [
+  const learnNavItems: {
+    id: StudentTab;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+  }[] = [
     {
       id: "home",
       label: "Beranda",
@@ -98,25 +541,53 @@ export function AppShell({ sessionUser }: AppShellProps) {
     },
     {
       id: "puzzles",
-      label: "Taktik",
+      label: "Taktik & Rush",
       icon: <Target className="h-4 w-4 shrink-0" />,
     },
+    {
+      id: "srs",
+      label: "Latihan Ulang",
+      icon: <Brain className="h-4 w-4 shrink-0" />,
+      badge: srsDueCount > 0 ? srsDueCount : undefined,
+    },
+    {
+      id: "vision",
+      label: "Visi Papan",
+      icon: <Compass className="h-4 w-4 shrink-0" />,
+    },
+  ];
+
+  const playNavItems: {
+    id: StudentTab;
+    label: string;
+    icon: React.ReactNode;
+  }[] = [
     {
       id: "practice",
       label: "Lawan Bot",
       icon: <Bot className="h-4 w-4 shrink-0" />,
     },
+    {
+      id: "review",
+      label: "Analisis Partai",
+      icon: <BarChart3 className="h-4 w-4 shrink-0" />,
+    },
+    {
+      id: "profile",
+      label: "Profil & Rapor",
+      icon: <User className="h-4 w-4 shrink-0" />,
+    },
   ];
 
-  const roleBadgeLabel = isAdmin
-    ? "Admin Sekolah"
-    : isCoach
-    ? "Pelatih SSCI"
-    : "Siswa SSCI";
+  const isLatihanGroup =
+    activeTab === "puzzles" || activeTab === "srs" || activeTab === "vision";
+  const isPlayGroup = activeTab === "practice" || activeTab === "review";
+
+  const roleBadgeLabel = isAdmin ? "Admin Sekolah" : "Siswa SSCI";
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f7f5f2] text-[#161b26] lg:flex-row">
-      {/* Sidebar Desktop — chrome tenang, navigasi datar dengan indikator aktif kiri */}
+      {/* Sidebar Desktop */}
       <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-[#e4dfd8] bg-white px-4 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto">
         <div>
           <div className="flex items-center gap-2.5 px-2">
@@ -146,6 +617,9 @@ export function AppShell({ sessionUser }: AppShellProps) {
                   <button
                     type="button"
                     onClick={() => setPortalView("admin")}
+                    onPointerDown={() => preloadPortal("admin")}
+                    onMouseEnter={() => preloadPortal("admin")}
+                    onFocus={() => preloadPortal("admin")}
                     className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-sm font-semibold transition-colors ${
                       effectiveView === "admin"
                         ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
@@ -159,6 +633,9 @@ export function AppShell({ sessionUser }: AppShellProps) {
                 <button
                   type="button"
                   onClick={() => setPortalView("coach")}
+                  onPointerDown={() => preloadPortal("coach")}
+                  onMouseEnter={() => preloadPortal("coach")}
+                  onFocus={() => preloadPortal("coach")}
                   className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-sm font-semibold transition-colors ${
                     effectiveView === "coach"
                       ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
@@ -166,11 +643,14 @@ export function AppShell({ sessionUser }: AppShellProps) {
                   }`}
                 >
                   <UserCheck className="h-4 w-4 shrink-0" />
-                  Coach LMS & Editor
+                  Coach LMS &amp; Editor
                 </button>
                 <button
                   type="button"
                   onClick={() => setPortalView("student")}
+                  onPointerDown={() => preloadPortal("student")}
+                  onMouseEnter={() => preloadPortal("student")}
+                  onFocus={() => preloadPortal("student")}
                   className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-sm font-semibold transition-colors ${
                     effectiveView === "student"
                       ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
@@ -185,27 +665,64 @@ export function AppShell({ sessionUser }: AppShellProps) {
           )}
 
           {effectiveView === "student" && (
-            <nav className="mt-6" aria-label="Navigasi Utama Murid">
-              <p className="mb-1.5 px-2.5 text-xs font-semibold text-[#667085]">
-                Latihan catur
-              </p>
-              <div className="space-y-0.5">
-                {navItems.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveTab(item.id)}
-                    aria-current={activeTab === item.id ? "page" : undefined}
-                    className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-sm font-semibold transition-colors ${
-                      activeTab === item.id
-                        ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
-                        : "border-transparent text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
-                    }`}
-                  >
-                    {item.icon}
-                    {item.label}
-                  </button>
-                ))}
+            <nav className="mt-6 space-y-5" aria-label="Navigasi Utama Murid">
+              <div>
+                <p className="mb-1.5 px-2.5 text-xs font-semibold text-[#667085]">
+                  Belajar
+                </p>
+                <div className="space-y-0.5">
+                  {learnNavItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveTab(item.id)}
+                      onPointerDown={() => preloadTab(item.id)}
+                      onMouseEnter={() => preloadTab(item.id)}
+                      onFocus={() => preloadTab(item.id)}
+                      aria-current={activeTab === item.id ? "page" : undefined}
+                      className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-sm font-semibold transition-colors ${
+                        activeTab === item.id
+                          ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
+                          : "border-transparent text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                      }`}
+                    >
+                      {item.icon}
+                      <span className="flex-1 text-left">{item.label}</span>
+                      {item.badge !== undefined && (
+                        <span className="rounded-full bg-[#c04954] px-2 py-0.5 text-xs font-bold text-white tabular-nums">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-1.5 px-2.5 text-xs font-semibold text-[#667085]">
+                  Bertanding &amp; Akun
+                </p>
+                <div className="space-y-0.5">
+                  {playNavItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveTab(item.id)}
+                      onPointerDown={() => preloadTab(item.id)}
+                      onMouseEnter={() => preloadTab(item.id)}
+                      onFocus={() => preloadTab(item.id)}
+                      aria-current={activeTab === item.id ? "page" : undefined}
+                      className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-sm font-semibold transition-colors ${
+                        activeTab === item.id
+                          ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
+                          : "border-transparent text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                      }`}
+                    >
+                      {item.icon}
+                      <span className="flex-1 text-left">{item.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </nav>
           )}
@@ -245,24 +762,36 @@ export function AppShell({ sessionUser }: AppShellProps) {
           </div>
 
           <div className="space-y-1.5">
-            <button
-              type="button"
-              onClick={toggleSoundMuted}
-              aria-pressed={soundMuted}
-              className="flex w-full items-center justify-center gap-2 rounded-md border border-[#cfc8be] bg-white py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
-            >
-              {soundMuted ? (
-                <>
-                  <VolumeX className="h-4 w-4 text-[#525b6c]" />
-                  Suara papan: Mati
-                </>
-              ) : (
-                <>
-                  <Volume2 className="h-4 w-4 text-[#525b6c]" />
-                  Suara papan: Aktif
-                </>
-              )}
-            </button>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={toggleSoundMuted}
+                aria-pressed={!soundMuted}
+                title="Efek suara papan"
+                className="flex items-center justify-center gap-1.5 rounded-md border border-[#cfc8be] bg-white py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+              >
+                {soundMuted ? (
+                  <VolumeX className="h-3.5 w-3.5 text-[#667085]" />
+                ) : (
+                  <Volume2 className="h-3.5 w-3.5 text-[#c04954]" />
+                )}
+                SFX {soundMuted ? "Off" : "On"}
+              </button>
+              <button
+                type="button"
+                onClick={toggleTtsEnabled}
+                aria-pressed={ttsEnabled}
+                title="Suara pembaca Bahasa Indonesia (TTS)"
+                className="flex items-center justify-center gap-1.5 rounded-md border border-[#cfc8be] bg-white py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+              >
+                <MessageSquare
+                  className={`h-3.5 w-3.5 ${
+                    ttsEnabled ? "text-[#c04954]" : "text-[#667085]"
+                  }`}
+                />
+                TTS {ttsEnabled ? "On" : "Off"}
+              </button>
+            </div>
 
             <button
               type="button"
@@ -278,128 +807,373 @@ export function AppShell({ sessionUser }: AppShellProps) {
       </aside>
 
       {/* Mobile Top Header */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-[#e4dfd8] bg-white px-4 py-3 lg:hidden">
-        <div className="flex items-center gap-2.5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/ssci-logo.png"
-            alt="Logo SSCI"
-            className="h-8 w-8 object-contain"
-          />
-          <div>
-            <p className="text-sm font-bold leading-tight text-[#161b26]">
-              {sessionUser.name.split(" ")[0]}
-            </p>
-            <p className="text-xs text-[#667085]">{roleBadgeLabel}</p>
+      <header className="sticky top-0 z-30 border-b border-[#e4dfd8] bg-white px-4 py-3 lg:hidden">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/ssci-logo.png"
+              alt="Logo SSCI"
+              className="h-8 w-8 shrink-0 object-contain"
+            />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold leading-tight text-[#161b26]">
+                {sessionUser.name.split(" ")[0]}
+              </p>
+              <p className="truncate text-xs text-[#667085]">{roleBadgeLabel}</p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {isStaff && (
+              <select
+                value={effectiveView}
+                onChange={(e) => setPortalView(e.target.value as PortalView)}
+                className="rounded-md border border-[#cfc8be] bg-white px-2 py-1.5 text-xs font-semibold text-[#161b26]"
+                aria-label="Pilih tampilan portal"
+              >
+                {isAdmin && <option value="admin">Admin</option>}
+                <option value="coach">LMS Kelas</option>
+                <option value="student">Pratinjau Siswa</option>
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={toggleSoundMuted}
+              className="flex h-10 w-10 items-center justify-center rounded-md border border-[#cfc8be] bg-white text-[#525b6c]"
+              aria-label={soundMuted ? "Aktifkan suara papan" : "Bisukan suara papan"}
+            >
+              {soundMuted ? (
+                <VolumeX className="h-4 w-4" />
+              ) : (
+                <Volume2 className="h-4 w-4 text-[#c04954]" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              className="flex h-10 w-10 items-center justify-center rounded-md bg-[#c04954] text-white"
+              aria-label="Keluar Akun"
+              title="Keluar Akun"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {isStaff && (
-            <select
-              value={effectiveView}
-              onChange={(e) => setPortalView(e.target.value as PortalView)}
-              className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-sm font-semibold text-[#161b26]"
-              aria-label="Pilih tampilan portal"
+        {/* Mobile staff student preview switcher */}
+        {isStaff && effectiveView === "student" && (
+          <div className="mt-2 flex items-center gap-2 border-t border-[#eee9e2] pt-2">
+            <label
+              htmlFor="mobile-preview-student"
+              className="shrink-0 text-xs font-semibold text-[#525b6c]"
             >
-              {isAdmin && <option value="admin">Admin</option>}
-              <option value="coach">Pelatih</option>
-              <option value="student">Siswa</option>
+              Siswa:
+            </label>
+            <select
+              id="mobile-preview-student"
+              value={activeStudent.id}
+              onChange={(e) => setActiveStudentId(e.target.value)}
+              className="w-full rounded-md border border-[#cfc8be] bg-[#faf8f5] px-2.5 py-1.5 text-xs font-semibold text-[#161b26]"
+            >
+              {students.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.age} thn)
+                </option>
+              ))}
             </select>
-          )}
-          <button
-            type="button"
-            onClick={toggleSoundMuted}
-            className="flex h-10 w-10 items-center justify-center rounded-md border border-[#cfc8be] bg-white text-[#525b6c]"
-            aria-label={soundMuted ? "Aktifkan suara papan" : "Bisukan suara papan"}
-          >
-            {soundMuted ? (
-              <VolumeX className="h-4 w-4" />
-            ) : (
-              <Volume2 className="h-4 w-4" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={loggingOut}
-            className="flex h-10 w-10 items-center justify-center rounded-md bg-[#c04954] text-white"
-            aria-label="Keluar Akun"
-            title="Keluar Akun"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-        </div>
+          </div>
+        )}
+
+        {/* Mobile sub-tab switcher pills for grouped bottom tabs */}
+        {effectiveView === "student" && isLatihanGroup && (
+          <div className="mt-2.5 flex gap-1.5 border-t border-[#eee9e2] pt-2.5">
+            {(
+              [
+                { id: "puzzles", label: "Taktik & Rush" },
+                {
+                  id: "srs",
+                  label:
+                    srsDueCount > 0 ? `Ulang SRS (${srsDueCount})` : "Ulang SRS",
+                },
+                { id: "vision", label: "Visi Papan" },
+              ] as const
+            ).map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setActiveTab(sub.id)}
+                onPointerDown={() => preloadTab(sub.id)}
+                onTouchStart={() => preloadTab(sub.id)}
+                className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  activeTab === sub.id
+                    ? "bg-[#c04954] text-white"
+                    : "border border-[#e4dfd8] bg-[#faf8f5] text-[#525b6c]"
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {effectiveView === "student" && isPlayGroup && (
+          <div className="mt-2.5 flex gap-1.5 border-t border-[#eee9e2] pt-2.5">
+            {(
+              [
+                { id: "practice", label: "Lawan Bot" },
+                { id: "review", label: "Analisis Partai (PGN)" },
+              ] as const
+            ).map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setActiveTab(sub.id)}
+                onPointerDown={() => preloadTab(sub.id)}
+                onTouchStart={() => preloadTab(sub.id)}
+                className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  activeTab === sub.id
+                    ? "bg-[#c04954] text-white"
+                    : "border border-[#e4dfd8] bg-[#faf8f5] text-[#525b6c]"
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
 
       {/* Main Content Area */}
       <main className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-9 lg:py-8 lg:pb-12">
         <div className="mx-auto max-w-6xl">
-          {effectiveView === "admin" ? (
+          <div role="status" className={syncStatus === "idle" ? "sr-only" : "mb-3 text-sm text-[#525b6c]"}>
+            {syncStatus === "saving" && "Menyimpan progres…"}
+            {syncStatus === "saved" && "Perubahan tersimpan."}
+            {syncStatus === "error" && "Perubahan belum tersimpan di server."}
+          </div>
+          {syncStatus === "error" && (
+            <button type="button" onClick={retryWorkspaceSync} className="mb-4 rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm font-semibold text-[#161b26]">
+              Coba Simpan Lagi
+            </button>
+          )}
+          {!workspaceReady ? (
+            workspaceLoadFailed ? (
+              <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+                <p role="alert">Data portal belum berhasil dimuat.</p>
+                <button type="button" onClick={retryWorkspaceLoad} className="mt-3 rounded-md bg-[#a73a44] px-4 py-2 text-sm font-semibold text-white">Muat Ulang Data</button>
+              </div>
+            ) : <ViewLoadingCard label="data portal" />
+          ) : <>
+          {isAdmin && effectiveView === "student" && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
+              <span>
+                <strong>Mode Pratinjau Admin</strong> — sedang melihat Portal
+                Siswa sebagai <strong>{activeStudent.name}</strong>.
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPortalView("coach")}
+                  onMouseEnter={() => preloadPortal("coach")}
+                  className="rounded-md border border-amber-300 bg-white px-2.5 py-1 font-semibold text-amber-950 hover:bg-amber-100"
+                >
+                  LMS Kelas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPortalView("admin")}
+                  onMouseEnter={() => preloadPortal("admin")}
+                  className="rounded-md bg-[#c04954] px-2.5 py-1 font-semibold text-white hover:bg-[#a73a44]"
+                >
+                  Kembali ke Panel Admin
+                </button>
+              </div>
+            </div>
+          )}
+          {effectiveView === "admin" && (
             <AdminDashboard
               sessionUser={sessionUser}
-              onOpenCoachLms={() => setPortalView("coach")}
-            />
-          ) : effectiveView === "coach" ? (
-            <CoachDashboard />
-          ) : activeTab === "home" ? (
-            <StudentDashboard
-              onOpenLesson={(lessonId) => {
-                setDeepLessonId(lessonId);
-                setActiveTab("lessons");
-              }}
-              onOpenPuzzleTheme={(theme) => {
-                setDeepPuzzleTheme(theme ?? null);
-                setActiveTab("puzzles");
-              }}
-              onOpenDrill={(drillId) => {
-                setDeepDrillId(drillId ?? null);
-                setActiveTab("practice");
-              }}
-              onNavigate={(tab) => setActiveTab(tab)}
-            />
-          ) : activeTab === "lessons" ? (
-            <LessonsView
-              initialLessonId={deepLessonId}
-              onClearInitial={() => setDeepLessonId(null)}
-            />
-          ) : activeTab === "puzzles" ? (
-            <PuzzlesView
-              initialTheme={deepPuzzleTheme}
-              onClearInitial={() => setDeepPuzzleTheme(null)}
-            />
-          ) : (
-            <PracticeBotView
-              initialDrillId={deepDrillId}
-              onClearInitial={() => setDeepDrillId(null)}
+              onOpenCoachLms={handleOpenCoachLms}
             />
           )}
+          {effectiveView === "coach" && (
+            <CoachDashboard sessionUserName={sessionUser.name} />
+          )}
+          {effectiveView === "student" && activeTab === "home" && (
+            <StudentDashboard
+              srsDueCount={srsDueCount}
+              onOpenLesson={handleOpenLesson}
+              onOpenLessonTrack={handleOpenLessonTrack}
+              onOpenPuzzleTheme={handleOpenPuzzleTheme}
+              onOpenPuzzleById={handleOpenPuzzleById}
+              onOpenDrill={handleOpenDrill}
+              onOpenPlacement={handleOpenPlacement}
+              onNavigate={handleNavigateTab}
+            />
+          )}
+          {effectiveView === "student" && activeTab === "lessons" && (
+            <LessonsView
+              initialLessonId={deepLessonId}
+              initialTrack={deepLessonTrack}
+              onClearInitial={handleClearLessonInitial}
+            />
+          )}
+          {effectiveView === "student" && activeTab === "puzzles" && (
+            <PuzzlesView
+              initialTheme={deepPuzzleTheme}
+              initialPuzzleId={deepPuzzleId}
+              onClearInitial={handleClearPuzzleInitial}
+            />
+          )}
+          {keepMountedSessions.review && (
+            <div
+              className={
+                effectiveView === "student" && activeTab === "review"
+                  ? "block"
+                  : "hidden"
+              }
+            >
+              <GameReviewView
+                incomingGame={incomingReviewGame}
+                onClearIncoming={handleClearIncoming}
+                onOpenSrs={handleOpenSrs}
+              />
+            </div>
+          )}
+          {effectiveView === "student" && activeTab === "srs" && (
+            <SrsReviewView
+              onDueCountChange={setSrsDueCount}
+              onNavigate={handleNavigateTab}
+            />
+          )}
+          {effectiveView === "student" && activeTab === "vision" && (
+            <BoardVisionView />
+          )}
+          {effectiveView === "student" && activeTab === "profile" && (
+            <StudentProfileView
+              username={
+                !isStaff ? sessionUser.username : activeStudent.username
+              }
+              isOwnAccount={
+                !isStaff || sessionUser.studentId === activeStudent.id
+              }
+              onStartPlacement={handleOpenPlacement}
+            />
+          )}
+          {keepMountedSessions.practice && (
+            <div
+              className={
+                effectiveView === "student" && activeTab === "practice"
+                  ? "block"
+                  : "hidden"
+              }
+            >
+              <PracticeBotView
+                initialDrillId={deepDrillId}
+                onClearInitial={handleClearDrillInitial}
+                onAnalyzeGame={handleAnalyzeGame}
+              />
+            </div>
+          )}
+          </>}
         </div>
       </main>
 
-      {/* Mobile Bottom Tab Bar */}
+      {/* Mobile Bottom Navigation — tepat 5 tab bersih tanpa scroll samping */}
       {effectiveView === "student" && (
         <nav
-          className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-[#e4dfd8] bg-white px-2 py-1.5 lg:hidden"
-          aria-label="Navigasi Mobile"
+          aria-label="Navigasi bawah mobile"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#e4dfd8] bg-white lg:hidden"
         >
-          {navItems.map((item) => (
+          {(
+            [
+              {
+                id: "home",
+                label: "Beranda",
+                preloadTabId: "home" as StudentTab,
+                active: activeTab === "home",
+                icon: <LayoutDashboard className="h-4 w-4" />,
+                onClick: () => setActiveTab("home"),
+              },
+              {
+                id: "lessons",
+                label: "Materi",
+                preloadTabId: "lessons" as StudentTab,
+                active: activeTab === "lessons",
+                icon: <BookOpen className="h-4 w-4" />,
+                onClick: () => setActiveTab("lessons"),
+              },
+              {
+                id: "latihan",
+                label: "Latihan",
+                preloadTabId: (isLatihanGroup ? activeTab : "puzzles") as StudentTab,
+                active: isLatihanGroup,
+                icon: <Target className="h-4 w-4" />,
+                badge: srsDueCount > 0 ? srsDueCount : undefined,
+                onClick: () =>
+                  setActiveTab(isLatihanGroup ? activeTab : "puzzles"),
+              },
+              {
+                id: "bot",
+                label: "Main Bot",
+                preloadTabId: (isPlayGroup ? activeTab : "practice") as StudentTab,
+                active: isPlayGroup,
+                icon: <Bot className="h-4 w-4" />,
+                onClick: () =>
+                  setActiveTab(isPlayGroup ? activeTab : "practice"),
+              },
+              {
+                id: "profile",
+                label: "Profil",
+                preloadTabId: "profile" as StudentTab,
+                active: activeTab === "profile",
+                icon: <User className="h-4 w-4" />,
+                onClick: () => setActiveTab("profile"),
+              },
+            ] as const
+          ).map((item) => (
             <button
               key={item.id}
               type="button"
-              onClick={() => setActiveTab(item.id)}
-              aria-current={activeTab === item.id ? "page" : undefined}
-              className={`flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-md py-1 text-xs font-semibold transition-colors ${
-                activeTab === item.id
-                  ? "bg-[#fdf2f3] text-[#a4343f]"
-                  : "text-[#525b6c]"
+              onClick={item.onClick}
+              onPointerDown={() => preloadTab(item.preloadTabId)}
+              onTouchStart={() => preloadTab(item.preloadTabId)}
+              aria-current={item.active ? "page" : undefined}
+              className={`relative flex min-h-[54px] flex-col items-center justify-center gap-0.5 px-1 text-xs font-semibold transition-colors ${
+                item.active
+                  ? "text-[#a4343f]"
+                  : "text-[#525b6c] hover:text-[#161b26]"
               }`}
             >
               {item.icon}
-              <span>{item.label}</span>
+              <span className="truncate max-w-full">{item.label}</span>
+              {"badge" in item && item.badge !== undefined && (
+                <span className="absolute right-2 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#c04954] px-1 text-xs font-bold leading-none text-white tabular-nums">
+                  {item.badge > 9 ? "9+" : item.badge}
+                </span>
+              )}
             </button>
           ))}
         </nav>
+      )}
+
+      {workspaceReady && placementOpen && (
+        <PlacementQuizModal
+          open={placementOpen}
+          boardTheme={boardTheme}
+          soundMuted={soundMuted}
+          onComplete={(rating) => {
+            completePlacementQuiz(rating);
+            setPlacementOpen(false);
+          }}
+          onSkip={() => {
+            completePlacementQuiz(activeStudent.puzzleRating);
+            setPlacementOpen(false);
+          }}
+          onDismiss={() => setPlacementOpen(false)}
+        />
       )}
     </div>
   );

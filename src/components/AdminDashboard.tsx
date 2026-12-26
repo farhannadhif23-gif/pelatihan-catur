@@ -1,30 +1,80 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Activity,
   BookOpen,
+  CalendarCheck2,
+  Check,
   CheckCircle2,
+  Database,
   Download,
   KeyRound,
   Layers,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
   Settings,
   ShieldAlert,
+  ShieldCheck,
+  Target,
   Trash2,
   Upload,
   UserCheck,
   UserPlus,
   Users,
   UserX,
+  X,
+  Zap,
 } from "lucide-react";
-import type { AuthRole, SafeAccountInfo, SessionUser } from "@/lib/auth";
-import { useSsci } from "@/lib/store";
-import { getSsciTitle } from "@/types/ssci";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
-type AdminTab = "overview" | "users" | "classes" | "content" | "settings";
+const loadAdminAttendanceSppView = () =>
+  import("@/components/AdminAttendanceSppView").then((m) => ({
+    default: m.AdminAttendanceSppView,
+  }));
+
+const AdminAttendanceSppView = dynamic(loadAdminAttendanceSppView, {
+  loading: () => (
+    <div className="rounded-xl border border-[#e4dfd8] bg-white p-6 text-sm text-[#525b6c]">
+      Memuat Absensi &amp; Kuota SPP…
+    </div>
+  ),
+});
+
+const loadAdminPuzzleBuilder = () =>
+  import("@/components/AdminPuzzleBuilder").then((m) => ({
+    default: m.AdminPuzzleBuilder,
+  }));
+
+const AdminPuzzleBuilder = dynamic(loadAdminPuzzleBuilder, {
+  loading: () => (
+    <div className="rounded-xl border border-[#e4dfd8] bg-white p-6 text-sm text-[#525b6c]">
+      Memuat editor Puzzle Builder...
+    </div>
+  ),
+});
+import type { AuthRole, SafeAccountInfo, SessionUser } from "@/lib/auth";
+import { sanitizeCsvCell, todayWibIso } from "@/lib/security";
+import { useSsci } from "@/lib/store";
+import {
+  getSsciTitle,
+  type AiCacheStats,
+  type AttendanceRecord,
+  type StudentSppSummary,
+  type TacticalPuzzle,
+} from "@/types/ssci";
+
+type AdminTab =
+  | "overview"
+  | "attendance"
+  | "users"
+  | "classes"
+  | "puzzleBuilder"
+  | "content"
+  | "settings";
 
 interface AdminDashboardProps {
   sessionUser: SessionUser;
@@ -38,8 +88,11 @@ export function AdminDashboard({
   const {
     students,
     classes,
+    coaches,
     lessons,
     puzzles,
+    archivedLessonIds,
+    archivedPuzzleIds,
     assignments,
     globalAiDailyLimit,
     auditLogs,
@@ -49,18 +102,70 @@ export function AdminDashboard({
     createClassRoom,
     updateClassRoom,
     deleteClassRoom,
+    createCoach,
+    updateCoach,
+    deleteCoach,
     deleteLesson,
     deletePuzzle,
     deleteAssignment,
+    auditAllPuzzles,
     setGlobalAiQuota,
     resetWeeklyLeaderboard,
     addAuditLog,
+    restoreSchoolBackup,
     resetDemoData,
   } = useSsci();
 
   const [tab, setTab] = useState<AdminTab>("overview");
+  const [puzzleDraftDirty, setPuzzleDraftDirty] = useState(false);
+  const [editingPuzzle, setEditingPuzzle] = useState<TacticalPuzzle | null>(
+    null
+  );
+  const [puzzleSearch, setPuzzleSearch] = useState("");
+  const [puzzleStatusFilter, setPuzzleStatusFilter] = useState<
+    "all" | "published" | "draft" | "needs_review"
+  >("all");
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    tone?: "danger" | "primary";
+    onConfirm: () => void | Promise<void>;
+  } | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!puzzleDraftDirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [puzzleDraftDirty]);
+
+  function changeAdminTab(next: AdminTab) {
+    if (tab === "puzzleBuilder" && next !== tab && puzzleDraftDirty) {
+      setConfirmState({
+        title: "Tinggalkan editor puzzle?",
+        description: "Perubahan di editor belum dikirim untuk disimpan.",
+        confirmLabel: "Tinggalkan Editor",
+        onConfirm: () => {
+          setPuzzleDraftDirty(false);
+          setEditingPuzzle(null);
+          startTransition(() => setTab(next));
+        },
+      });
+      return;
+    }
+    startTransition(() => setTab(next));
+  }
   const [accounts, setAccounts] = useState<SafeAccountInfo[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(true);
+  const [aiCacheStats, setAiCacheStats] = useState<AiCacheStats | null>(null);
+  const [todayAttRecords, setTodayAttRecords] = useState<AttendanceRecord[]>([]);
+  const [sppSummaries, setSppSummaries] = useState<
+    Record<string, StudentSppSummary>
+  >({});
+  const [clearingCache, setClearingCache] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{
     type: "ok" | "err";
     text: string;
@@ -91,11 +196,38 @@ export function AdminDashboard({
   const [clsName, setClsName] = useState("");
   const [clsSchedule, setClsSchedule] = useState("Sabtu, 13:00 – 14:30 WIB");
   const [clsLevel, setClsLevel] = useState("01 Basic (Pemula)");
-  const [clsCoach, setClsCoach] = useState("Coach Dimas");
+  const [clsCoach, setClsCoach] = useState(coaches[0]?.name ?? "Admin SSCI");
+
+  // Inline edit class state
+  const [editingClassId, setEditingClassId] = useState<string | null>(null);
+  const [editClsName, setEditClsName] = useState("");
+  const [editClsSchedule, setEditClsSchedule] = useState("");
+  const [editClsLevel, setEditClsLevel] = useState("01 Basic (Pemula)");
+  const [editClsCoach, setEditClsCoach] = useState("");
+
+  // New coach form
+  const [newCoachName, setNewCoachName] = useState("");
+  const [newCoachTitle, setNewCoachTitle] = useState("Pelatih Catur SSCI");
+  const [newCoachSpecialty, setNewCoachSpecialty] = useState("01 Basic & 02 Intermediate");
+  const [newCoachPhone, setNewCoachPhone] = useState("");
+
+  // Inline edit coach state
+  const [editingCoachId, setEditingCoachId] = useState<string | null>(null);
+  const [editCoachName, setEditCoachName] = useState("");
+  const [editCoachTitle, setEditCoachTitle] = useState("");
+  const [editCoachSpecialty, setEditCoachSpecialty] = useState("");
+  const [editCoachPhone, setEditCoachPhone] = useState("");
 
   const showNotice = useCallback((type: "ok" | "err", text: string) => {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     setStatusBanner({ type, text });
-    setTimeout(() => setStatusBanner(null), 5000);
+    noticeTimerRef.current = setTimeout(() => setStatusBanner(null), 5000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    };
   }, []);
 
   const fetchAccounts = useCallback(async () => {
@@ -111,16 +243,66 @@ export function AdminDashboard({
     }
   }, []);
 
+  const fetchAiCacheStats = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/ai-cache", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as AiCacheStats;
+        setAiCacheStats(data);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const fetchTodayAttendanceOverview = useCallback(async () => {
+    try {
+      const today = todayWibIso();
+      const res = await fetch(
+        `/api/attendance?date=${encodeURIComponent(today)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          records?: AttendanceRecord[];
+          summaries?: Record<string, StudentSppSummary>;
+        };
+        setTodayAttRecords(data.records ?? []);
+        if (data.summaries) setSppSummaries(data.summaries);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   useEffect(() => {
     fetchAccounts();
-  }, [fetchAccounts]);
+    fetchTodayAttendanceOverview();
+  }, [fetchAccounts, fetchTodayAttendanceOverview]);
+
+  useEffect(() => {
+    if (tab === "settings" && !aiCacheStats) {
+      void fetchAiCacheStats();
+    }
+  }, [tab, aiCacheStats, fetchAiCacheStats]);
 
   const coachOptions = useMemo(() => {
-    const names = accounts
-      .filter((a) => a.role === "coach" || a.role === "admin")
-      .map((a) => a.name);
-    return names.length > 0 ? names : ["Coach Dimas"];
-  }, [accounts]);
+    const set = new Set<string>();
+    for (const c of coaches) {
+      if (c.name.trim()) set.add(c.name.trim());
+    }
+    for (const a of accounts) {
+      if (a.role === "admin" && a.name.trim()) set.add(a.name.trim());
+    }
+    const list = Array.from(set);
+    return list.length > 0 ? list : ["Admin SSCI"];
+  }, [coaches, accounts]);
+
+  useEffect(() => {
+    if (coachOptions.length > 0 && !coachOptions.includes(clsCoach)) {
+      setClsCoach(coachOptions[0]);
+    }
+  }, [coachOptions, clsCoach]);
 
   const filteredAccounts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -139,23 +321,37 @@ export function AdminDashboard({
     [students]
   );
 
-  const activeStudentsCount = accounts.filter(
-    (a) => a.role === "student" && a.isActive
-  ).length;
-  const activeCoachesCount = accounts.filter(
-    (a) => a.role === "coach" && a.isActive
-  ).length;
+  const { activeStudentsCount, activeCoachesCount } = useMemo(() => {
+    let stuCount = 0;
+    let coachCount = 0;
+    for (const a of accounts) {
+      if (!a.isActive) continue;
+      if (a.role === "student") stuCount += 1;
+      else if (a.role === "admin") coachCount += 1;
+    }
+    return { activeStudentsCount: stuCount, activeCoachesCount: coachCount };
+  }, [accounts]);
+
+  function toAutoSsciEmail(fullName: string): string {
+    const parts = fullName
+      .trim()
+      .replace(/[^a-zA-Z0-9\s]/g, "")
+      .split(/\s+/)
+      .filter(Boolean);
+    const local = (parts.slice(0, 2).join("") || "siswa").toLowerCase().slice(0, 40);
+    return `${local.length >= 3 ? local : `${local}01`}@ssci.id`;
+  }
 
   async function handleCreateAccount(e: React.FormEvent) {
     e.preventDefault();
     const cleanName = newName.trim();
     if (!cleanName) return;
-    const autoUname =
-      newUsername.trim() ||
-      `${cleanName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, ".")
-        .replace(/^\.+|\.+$/g, "")}.ssci`;
+    const rawUname = newUsername.trim();
+    const autoUname = rawUname
+      ? rawUname.includes("@")
+        ? rawUname.toLowerCase()
+        : `${rawUname.toLowerCase()}@ssci.id`
+      : toAutoSsciEmail(cleanName);
     const studentId = newRole === "student" ? `stu-${Date.now()}` : undefined;
 
     const res = await fetch("/api/auth/users", {
@@ -212,19 +408,22 @@ export function AdminDashboard({
     if (lines.length === 0) return;
 
     const items = lines.map((line, idx) => {
-      const [rawName, rawAge, rawPass] = line.split(",").map((s) => s.trim());
-      const name = rawName || `Siswa ${idx + 1}`;
-      const uname = `${name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, ".")
-        .replace(/^\.+|\.+$/g, "")}.ssci`;
+      const cols = line.split(",").map((s) => s.trim());
+      const name = cols[0] || `Siswa ${idx + 1}`;
+      // Supports either: "Nama,Akun@ssci.id,Password" OR "Nama,Usia,Password"
+      const secondIsEmail = Boolean(cols[1]?.includes("@"));
+      const uname = secondIsEmail
+        ? cols[1].toLowerCase()
+        : toAutoSsciEmail(name);
+      const age = secondIsEmail ? 9 : Number(cols[1]) || 9;
+      const rawPass = cols[2];
       return {
         name,
         username: uname,
         password: rawPass && rawPass.length >= 6 ? rawPass : "catur123",
         role: "student" as const,
         studentId: `stu-csv-${Date.now()}-${idx}`,
-        age: Number(rawAge) || 9,
+        age,
       };
     });
 
@@ -244,13 +443,19 @@ export function AdminDashboard({
     });
     const data = (await res.json()) as {
       ok?: boolean;
+      partial?: boolean;
       created?: SafeAccountInfo[];
       errors?: string[];
       error?: string;
     };
 
-    if (!res.ok || !data.ok) {
-      showNotice("err", data.error ?? "Import massal gagal.");
+    if (!res.ok && (!data.created || data.created.length === 0)) {
+      showNotice(
+        "err",
+        data.errors?.length
+          ? `Import gagal: ${data.errors.slice(0, 2).join(" | ")}`
+          : data.error ?? "Import massal gagal."
+      );
       return;
     }
 
@@ -363,12 +568,41 @@ export function AdminDashboard({
     await fetchAccounts();
   }
 
+  const filteredPuzzles = useMemo(() => {
+    const q = puzzleSearch.trim().toLowerCase();
+    return puzzles.filter((p) => {
+      const st = p.status ?? "published";
+      if (puzzleStatusFilter !== "all" && st !== puzzleStatusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.theme.toLowerCase().includes(q) ||
+        p.source.toLowerCase().includes(q)
+      );
+    });
+  }, [puzzles, puzzleSearch, puzzleStatusFilter]);
+
   function exportAllStudentsCsv() {
     const header =
       "Nama,Username,Usia,Kelas,XP_Total,XP_Mingguan,Streak,Rating_Taktik,Lesson_Selesai,Puzzle_Selesai";
     const rows = students.map((s) => {
       const cls = classes.find((c) => c.id === s.classId)?.name ?? s.classId;
-      return `"${s.name}",${s.username},${s.age},"${cls}",${s.xp},${s.weeklyXp},${s.streak},${s.puzzleRating},${Object.keys(s.completedLessons).length},${s.solvedPuzzleIds.length}`;
+      return [
+        s.name,
+        s.username,
+        s.age,
+        cls,
+        s.xp,
+        s.weeklyXp,
+        s.streak,
+        s.puzzleRating,
+        Object.keys(s.completedLessons).length,
+        s.solvedPuzzleIds.length,
+      ]
+        .map(sanitizeCsvCell)
+        .join(",");
     });
     const blob = new Blob([[header, ...rows].join("\n")], {
       type: "text/csv;charset=utf-8;",
@@ -390,13 +624,16 @@ export function AdminDashboard({
 
   function exportSchoolBackupJson() {
     const payload = {
+      version: 4,
       exportedAt: new Date().toISOString(),
       exportedBy: sessionUser.username,
       accounts,
       classes,
       students,
-      lessonsCount: lessons.length,
-      puzzlesCount: puzzles.length,
+      lessons,
+      puzzles,
+      archivedLessonIds,
+      archivedPuzzleIds,
       assignments,
       globalAiDailyLimit,
     };
@@ -412,14 +649,57 @@ export function AdminDashboard({
     addAuditLog(
       sessionUser.name,
       "Backup JSON",
-      "Mengunduh backup lengkap data portal sekolah."
+      `Mengunduh backup lengkap sekolah (${students.length} siswa, ${lessons.length} materi, ${puzzles.length} puzzle).`
     );
+  }
+
+  function handleRestoreBackupFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result ?? "{}")) as Record<
+          string,
+          unknown
+        >;
+        setConfirmState({
+          title: "Pulihkan Backup Sekolah?",
+          description: `Memulihkan data dari "${file.name}" akan menggantikan daftar kelas, siswa, materi, puzzle, dan PR aktif saat ini.`,
+          confirmLabel: "Ya, Pulihkan Backup",
+          tone: "danger",
+          onConfirm: () => {
+            const res = restoreSchoolBackup(parsed);
+            if (res.ok) {
+              addAuditLog(
+                sessionUser.name,
+                "Restore Backup JSON",
+                `Memulihkan data sekolah dari file ${file.name}.`
+              );
+              showNotice("ok", res.message);
+            } else {
+              showNotice("err", res.message);
+            }
+          },
+        });
+      } catch {
+        showNotice("err", "File JSON backup rusak atau format tidak dikenali.");
+      }
+    };
+    reader.readAsText(file);
   }
 
   const tabs: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
     { id: "overview", label: "Ringkasan", icon: <Activity className="h-4 w-4" /> },
+    {
+      id: "attendance",
+      label: "Absensi & SPP",
+      icon: <CalendarCheck2 className="h-4 w-4" />,
+    },
     { id: "users", label: "Manajemen Akun", icon: <Users className="h-4 w-4" /> },
     { id: "classes", label: "Kelas & Pelatih", icon: <Layers className="h-4 w-4" /> },
+    { id: "puzzleBuilder", label: "Puzzle Builder", icon: <Target className="h-4 w-4" /> },
     { id: "content", label: "Kurikulum & PR", icon: <BookOpen className="h-4 w-4" /> },
     { id: "settings", label: "Pengaturan & Log", icon: <Settings className="h-4 w-4" /> },
   ];
@@ -433,7 +713,7 @@ export function AdminDashboard({
             Panel Admin Sekolah SSCI
           </h1>
           <p className="mt-1 text-sm text-[#525b6c]">
-            Kelola akun siswa &amp; pelatih, kelas, kurikulum, kuota AI Coach, backup data, dan keamanan portal ({sessionUser.name}).
+            Kelola akun siswa, kelas dan profil pelatih, kurikulum, kuota AI Coach, serta cadangan data ({sessionUser.name}).
           </p>
         </div>
 
@@ -449,21 +729,33 @@ export function AdminDashboard({
 
       {/* Tab Bar */}
       <div className="flex flex-wrap gap-1.5">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={`inline-flex min-h-[38px] items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
-              tab === t.id
-                ? "border-[#c04954] bg-[#c04954] text-white"
-                : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
-            }`}
-          >
-            {t.icon}
-            {t.label}
-          </button>
-        ))}
+        {tabs.map((t) => {
+          const preloadTabChunk =
+            t.id === "attendance"
+              ? () => void loadAdminAttendanceSppView()
+              : t.id === "puzzleBuilder"
+              ? () => void loadAdminPuzzleBuilder()
+              : undefined;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => changeAdminTab(t.id)}
+              aria-pressed={tab === t.id}
+              onPointerDown={preloadTabChunk}
+              onMouseEnter={preloadTabChunk}
+              onFocus={preloadTabChunk}
+              className={`inline-flex min-h-[38px] items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                tab === t.id
+                  ? "border-[#c04954] bg-[#c04954] text-white"
+                  : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+              }`}
+            >
+              {t.icon}
+              {t.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Global Feedback Banner */}
@@ -490,9 +782,9 @@ export function AdminDashboard({
         <div className="space-y-6">
           <section
             aria-label="Ringkasan data sekolah"
-            className="grid grid-cols-2 divide-y divide-[#e4dfd8] overflow-hidden rounded-xl border border-[#e4dfd8] bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0"
+            className="grid grid-cols-2 overflow-hidden rounded-xl border border-[#e4dfd8] bg-white sm:grid-cols-4"
           >
-            <div className="p-4">
+            <div className="border-b border-r border-[#e4dfd8] p-4 sm:border-b-0">
               <p className="text-xs text-[#667085]">Akun aktif</p>
               <p className="mt-1 font-display text-2xl font-extrabold text-[#161b26] tabular-nums">
                 {activeStudentsCount}
@@ -502,7 +794,7 @@ export function AdminDashboard({
               </p>
             </div>
 
-            <div className="p-4">
+            <div className="border-b border-[#e4dfd8] p-4 sm:border-b-0 sm:border-r">
               <p className="text-xs text-[#667085]">Kelas berjalan</p>
               <p className="mt-1 font-display text-2xl font-extrabold text-[#161b26] tabular-nums">
                 {classes.length}
@@ -512,7 +804,7 @@ export function AdminDashboard({
               </p>
             </div>
 
-            <div className="p-4">
+            <div className="border-r border-[#e4dfd8] p-4">
               <p className="text-xs text-[#667085]">Bank konten SSCI</p>
               <p className="mt-1 font-display text-2xl font-extrabold text-[#161b26] tabular-nums">
                 {lessons.length + puzzles.length}
@@ -607,14 +899,14 @@ export function AdminDashboard({
                       <span className="font-semibold text-[#a4343f]">
                         {log.action}
                       </span>
-                      <span className="font-mono text-[11px] text-[#667085] tabular-nums">
+                      <span className="font-mono text-xs text-[#667085] tabular-nums">
                         {log.timestamp}
                       </span>
                     </div>
                     <p className="mt-0.5 text-xs text-[#161b26]">
                       {log.detail}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[#667085]">
+                    <p className="mt-0.5 text-xs text-[#667085]">
                       Oleh: {log.actor}
                     </p>
                   </div>
@@ -622,8 +914,81 @@ export function AdminDashboard({
               </div>
             </div>
           </div>
+
+          {/* Today Online Attendance & SPP Alert Summary (Admin & Owner) */}
+          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-base font-bold text-[#161b26]">
+                  Kehadiran Kelas Online Hari Ini ({todayWibIso()}) &amp; Kuota SPP
+                </h2>
+                <p className="mt-0.5 text-xs text-[#667085]">
+                  Ringkasan cepat untuk Owner: siswa berangkat hari ini, pengajar bertugas, dan pengingat SPP habis.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab("attendance")}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-[#c04954] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#a73a44]"
+              >
+                <CalendarCheck2 className="h-3.5 w-3.5" />
+                Buka Absensi &amp; SPP
+              </button>
+            </div>
+
+            {(() => {
+              const presentNames = todayAttRecords
+                .filter((r) => r.status === "present")
+                .map((r) => students.find((s) => s.id === r.studentId)?.name ?? r.studentId);
+              const instructors = Array.from(
+                new Set(
+                  todayAttRecords
+                    .map((r) => r.instructorName)
+                    .filter((n) => Boolean(n && n.trim()))
+                )
+              );
+              const lowSppCount = students.filter(
+                (s) => (sppSummaries[s.id]?.remainingSessions ?? 0) <= 1
+              ).length;
+
+              return (
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-lg bg-[#edf8f2] p-3 text-xs">
+                    <p className="font-semibold text-[#176644]">Berangkat Hari Ini</p>
+                    <p className="mt-1 font-mono text-base font-extrabold text-[#161b26] tabular-nums">
+                      {presentNames.length} siswa hadir
+                    </p>
+                    <p className="mt-0.5 truncate text-[#525b6c]">
+                      {presentNames.length > 0
+                        ? presentNames.join(", ")
+                        : "Belum ada absensi diinput hari ini."}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-[#faf8f5] p-3 text-xs">
+                    <p className="font-semibold text-[#525b6c]">Pengajar Hari Ini (Internal)</p>
+                    <p className="mt-1 text-sm font-bold text-[#161b26]">
+                      {instructors.length > 0 ? instructors.join(", ") : "Belum tercatat"}
+                    </p>
+                    <p className="mt-0.5 text-[#667085]">Hanya terlihat oleh Admin &amp; Owner</p>
+                  </div>
+                  <div className="rounded-lg bg-[#fdf2f3] p-3 text-xs">
+                    <p className="font-semibold text-[#a4343f]">SPP Sisa ≤ 1 Sesi</p>
+                    <p className="mt-1 font-mono text-base font-extrabold text-[#b42318] tabular-nums">
+                      {lowSppCount} siswa
+                    </p>
+                    <p className="mt-0.5 text-[#525b6c]">
+                      Klik Buka Absensi &amp; SPP untuk top-up +4 sesi
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
         </div>
       )}
+
+      {/* TAB: ABSENSI & SPP */}
+      {tab === "attendance" && <AdminAttendanceSppView sessionUser={sessionUser} />}
 
       {/* TAB 2: USER ACCOUNT MANAGEMENT (REAL SERVER CRUD) */}
       {tab === "users" && (
@@ -709,7 +1074,6 @@ export function AdminDashboard({
                   className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
                 >
                   <option value="student">Siswa</option>
-                  <option value="coach">Pelatih</option>
                   <option value="admin">Admin</option>
                 </select>
               </div>
@@ -768,25 +1132,44 @@ export function AdminDashboard({
               </div>
 
               {newRole === "student" ? (
-                <div>
-                  <label
-                    htmlFor="admin-new-class"
-                    className="mb-1 block text-xs font-semibold text-[#525b6c]"
-                  >
-                    Kelas siswa
-                  </label>
-                  <select
-                    id="admin-new-class"
-                    value={newClassId}
-                    onChange={(e) => setNewClassId(e.target.value)}
-                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
-                  >
-                    {classes.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
+                <div className="grid grid-cols-[1fr_76px] gap-2">
+                  <div>
+                    <label
+                      htmlFor="admin-new-class"
+                      className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                    >
+                      Kelas siswa
+                    </label>
+                    <select
+                      id="admin-new-class"
+                      value={newClassId}
+                      onChange={(e) => setNewClassId(e.target.value)}
+                      className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-2 text-sm text-[#161b26]"
+                    >
+                      {classes.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="admin-new-age"
+                      className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                    >
+                      Usia
+                    </label>
+                    <input
+                      id="admin-new-age"
+                      type="number"
+                      min={5}
+                      max={18}
+                      value={newAge}
+                      onChange={(e) => setNewAge(e.target.value)}
+                      className="w-full rounded-md border border-[#cfc8be] bg-white px-2 py-2 text-sm text-[#161b26] tabular-nums"
+                    />
+                  </div>
                 </div>
               ) : (
                 <div className="flex h-[38px] items-center rounded-md border border-dashed border-[#cfc8be] px-3 text-xs text-[#667085]">
@@ -823,7 +1206,7 @@ export function AdminDashboard({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                {(["all", "student", "coach", "admin"] as const).map((rf) => (
+                {(["all", "student", "admin"] as const).map((rf) => (
                   <button
                     key={rf}
                     type="button"
@@ -838,8 +1221,6 @@ export function AdminDashboard({
                       ? `Semua (${accounts.length})`
                       : rf === "student"
                       ? "Siswa"
-                      : rf === "coach"
-                      ? "Pelatih"
                       : "Admin"}
                   </button>
                 ))}
@@ -883,12 +1264,10 @@ export function AdminDashboard({
                               className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                                 acc.role === "admin"
                                   ? "border-[#161b26] bg-[#161b26] text-white"
-                                  : acc.role === "coach"
-                                  ? "border-[#f3cfd3] bg-[#fdf2f3] text-[#a4343f]"
                                   : "border-[#e4dfd8] bg-[#f7f5f2] text-[#525b6c]"
                               }`}
                             >
-                              {acc.role}
+                              {acc.role === "admin" ? "Admin" : "Siswa"}
                             </span>
                           </td>
                           <td className="px-3 py-3">
@@ -971,7 +1350,16 @@ export function AdminDashboard({
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => handleDeleteAccount(acc)}
+                                      onClick={() =>
+                                        setConfirmState({
+                                          title: "Hapus Akun Permanen?",
+                                          description: `Akun @${acc.username} (${acc.name}) akan dihapus permanen dan tidak lagi bisa masuk ke portal.`,
+                                          confirmLabel: "Ya, Hapus Akun",
+                                          tone: "danger",
+                                          onConfirm: () =>
+                                            handleDeleteAccount(acc),
+                                        })
+                                      }
                                       className="inline-flex items-center gap-1 rounded-md border border-[#fecdca] bg-[#fef3f2] px-2.5 py-1 text-xs font-semibold text-[#b42318] transition-colors hover:bg-[#b42318] hover:text-white"
                                     >
                                       <Trash2 className="h-3 w-3" />
@@ -993,179 +1381,693 @@ export function AdminDashboard({
         </div>
       )}
 
-      {/* TAB 3: CLASSES & STUDENT ALLOCATION */}
+      {/* TAB 3: CLASSES & COACHES CUD + STUDENT ALLOCATION */}
       {tab === "classes" && (
-        <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.3fr]">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!clsName.trim()) return;
-              createClassRoom({
-                name: clsName.trim(),
-                schedule: clsSchedule.trim(),
-                level: clsLevel,
-                coachName: clsCoach,
-              });
-              addAuditLog(
-                sessionUser.name,
-                "Buat Kelas",
-                `Membuat kelas baru "${clsName.trim()}" (${clsCoach}).`
-              );
-              showNotice("ok", `Kelas "${clsName.trim()}" berhasil ditambahkan.`);
-              setClsName("");
-            }}
-            className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-5"
-          >
-            <h2 className="font-display text-base font-bold text-[#161b26]">
-              Buat kelas baru
-            </h2>
-
-            <div>
-              <label
-                htmlFor="admin-cls-name"
-                className="mb-1 block text-xs font-semibold text-[#161b26]"
-              >
-                Nama Kelas
-              </label>
-              <input
-                id="admin-cls-name"
-                type="text"
-                value={clsName}
-                onChange={(e) => setClsName(e.target.value)}
-                placeholder="Contoh: Kelas Advance Minggu Sore"
-                required
-                className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="admin-cls-schedule"
-                className="mb-1 block text-xs font-semibold text-[#161b26]"
-              >
-                Jadwal Pertemuan Offline
-              </label>
-              <input
-                id="admin-cls-schedule"
-                type="text"
-                value={clsSchedule}
-                onChange={(e) => setClsSchedule(e.target.value)}
-                className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
-              />
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="admin-cls-level"
-                  className="mb-1 block text-xs font-semibold text-[#161b26]"
-                >
-                  Level Program
-                </label>
-                <select
-                  id="admin-cls-level"
-                  value={clsLevel}
-                  onChange={(e) => setClsLevel(e.target.value)}
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
-                >
-                  <option value="01 Basic (Pemula)">01 Basic (Pemula)</option>
-                  <option value="02 Intermediate (Taktik)">
-                    02 Intermediate (Taktik)
-                  </option>
-                  <option value="03 Advance (Endgame & Turnamen)">
-                    03 Advance (Endgame &amp; Turnamen)
-                  </option>
-                </select>
-              </div>
-              <div>
-                <label
-                  htmlFor="admin-cls-coach"
-                  className="mb-1 block text-xs font-semibold text-[#161b26]"
-                >
-                  Pelatih Pengampu
-                </label>
-                <select
-                  id="admin-cls-coach"
-                  value={clsCoach}
-                  onChange={(e) => setClsCoach(e.target.value)}
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
-                >
-                  {coachOptions.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-md bg-[#c04954] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#a73a44]"
+        <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.35fr]">
+          <div className="space-y-5">
+            {/* CREATE CLASS */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!clsName.trim()) return;
+                const chosenCoach = coachOptions.includes(clsCoach)
+                  ? clsCoach
+                  : coachOptions[0] ?? "Admin SSCI";
+                createClassRoom({
+                  name: clsName.trim(),
+                  schedule: clsSchedule.trim() || "Sabtu, Sesi 1",
+                  level: clsLevel,
+                  coachName: chosenCoach,
+                });
+                addAuditLog(
+                  sessionUser.name,
+                  "Buat Kelas",
+                  `Membuat kelas baru "${clsName.trim()}" (${chosenCoach}).`
+                );
+                showNotice("ok", `Kelas "${clsName.trim()}" berhasil ditambahkan.`);
+                setClsName("");
+              }}
+              className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-5"
             >
-              <Plus className="h-4 w-4" />
-              Tambahkan Kelas
-            </button>
-          </form>
+              <h2 className="font-display text-base font-bold text-[#161b26]">
+                Buat kelas baru
+              </h2>
+
+              <div>
+                <label
+                  htmlFor="admin-cls-name"
+                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                >
+                  Nama Kelas
+                </label>
+                <input
+                  id="admin-cls-name"
+                  type="text"
+                  value={clsName}
+                  onChange={(e) => setClsName(e.target.value)}
+                  placeholder="Contoh: Kelas Intermediate Minggu Sore"
+                  required
+                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-cls-schedule"
+                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                >
+                  Jadwal Pertemuan Offline
+                </label>
+                <input
+                  id="admin-cls-schedule"
+                  type="text"
+                  value={clsSchedule}
+                  onChange={(e) => setClsSchedule(e.target.value)}
+                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="admin-cls-level"
+                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  >
+                    Level Program
+                  </label>
+                  <select
+                    id="admin-cls-level"
+                    value={clsLevel}
+                    onChange={(e) => setClsLevel(e.target.value)}
+                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  >
+                    <option value="00 Pra-Pemula">00 Pra-Pemula</option>
+                    <option value="01 Basic (Pemula)">01 Basic (Pemula)</option>
+                    <option value="02 Intermediate (Taktik)">
+                      02 Intermediate (Taktik &amp; Endgame)
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="admin-cls-coach"
+                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  >
+                    Pelatih Pengampu
+                  </label>
+                  <select
+                    id="admin-cls-coach"
+                    value={clsCoach}
+                    onChange={(e) => setClsCoach(e.target.value)}
+                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  >
+                    {coachOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-md bg-[#c04954] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#a73a44]"
+              >
+                <Plus className="h-4 w-4" />
+                Tambahkan Kelas
+              </button>
+            </form>
+
+            {/* CREATE COACH */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const cleanName = newCoachName.trim();
+                if (!cleanName) return;
+                const exists = coaches.some(
+                  (c) => c.name.trim().toLowerCase() === cleanName.toLowerCase()
+                );
+                if (exists) {
+                  showNotice(
+                    "err",
+                    `Pelatih "${cleanName}" sudah ada di daftar.`
+                  );
+                  return;
+                }
+                createCoach({
+                  name: cleanName,
+                  title: newCoachTitle.trim() || undefined,
+                  specialty: newCoachSpecialty.trim() || undefined,
+                  phone: newCoachPhone.trim() || undefined,
+                });
+                addAuditLog(
+                  sessionUser.name,
+                  "Tambah Pelatih",
+                  `Menambahkan pelatih baru "${cleanName}".`
+                );
+                showNotice("ok", `Pelatih "${cleanName}" berhasil ditambahkan.`);
+                setNewCoachName("");
+                setNewCoachPhone("");
+              }}
+              className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-5"
+            >
+              <h2 className="font-display text-base font-bold text-[#161b26]">
+                Tambah pelatih baru
+              </h2>
+
+              <div>
+                <label
+                  htmlFor="admin-coach-name"
+                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                >
+                  Nama Pelatih
+                </label>
+                <input
+                  id="admin-coach-name"
+                  type="text"
+                  value={newCoachName}
+                  onChange={(e) => setNewCoachName(e.target.value)}
+                  placeholder="Contoh: Coach Dimas Pratama"
+                  required
+                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="admin-coach-title"
+                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  >
+                    Gelar / Peran
+                  </label>
+                  <input
+                    id="admin-coach-title"
+                    type="text"
+                    value={newCoachTitle}
+                    onChange={(e) => setNewCoachTitle(e.target.value)}
+                    placeholder="Contoh: Pelatih Utama / MN"
+                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="admin-coach-phone"
+                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  >
+                    Kontak / No. WA (Opsional)
+                  </label>
+                  <input
+                    id="admin-coach-phone"
+                    type="text"
+                    value={newCoachPhone}
+                    onChange={(e) => setNewCoachPhone(e.target.value)}
+                    placeholder="Contoh: 0812-3456-7890"
+                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-coach-specialty"
+                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                >
+                  Fokus / Spesialisasi Kelas
+                </label>
+                <input
+                  id="admin-coach-specialty"
+                  type="text"
+                  value={newCoachSpecialty}
+                  onChange={(e) => setNewCoachSpecialty(e.target.value)}
+                  placeholder="Contoh: 01 Basic & 02 Intermediate"
+                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-md bg-[#161b26] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#2a3245]"
+              >
+                <UserPlus className="h-4 w-4" />
+                Tambahkan Pelatih
+              </button>
+            </form>
+          </div>
 
           <div className="space-y-4">
+            {/* CLASS LIST WITH UPDATE & DELETE */}
             <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
               <h2 className="font-display text-base font-bold text-[#161b26]">
                 Daftar kelas aktif ({classes.length})
               </h2>
               <div className="mt-3 divide-y divide-[#e4dfd8]">
-                {classes.map((cls) => (
-                  <div
-                    key={cls.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
-                  >
-                    <div>
-                      <p className="text-sm font-bold text-[#161b26]">{cls.name}</p>
-                      <p className="text-xs text-[#667085]">
-                        {cls.schedule} · {cls.level}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <select
-                        aria-label={`Pelatih untuk ${cls.name}`}
-                        value={cls.coachName}
-                        onChange={(e) => {
-                          updateClassRoom(cls.id, { coachName: e.target.value });
+                {classes.map((cls) => {
+                  const isEditingCls = editingClassId === cls.id;
+                  const classStudentCount = students.filter(
+                    (s) => s.classId === cls.id
+                  ).length;
+
+                  if (isEditingCls) {
+                    return (
+                      <form
+                        key={cls.id}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const cleanName = editClsName.trim();
+                          if (!cleanName) return;
+                          updateClassRoom(cls.id, {
+                            name: cleanName,
+                            schedule: editClsSchedule.trim() || cls.schedule,
+                            level: editClsLevel,
+                            coachName: editClsCoach || cls.coachName,
+                          });
+                          addAuditLog(
+                            sessionUser.name,
+                            "Edit Kelas",
+                            `Memperbarui kelas "${cls.name}" → "${cleanName}" (${editClsSchedule.trim()}, ${editClsLevel}, ${editClsCoach}).`
+                          );
                           showNotice(
                             "ok",
-                            `Pelatih kelas ${cls.name} diubah ke ${e.target.value}.`
+                            `Perubahan kelas "${cleanName}" berhasil disimpan.`
                           );
+                          setEditingClassId(null);
                         }}
-                        className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#161b26]"
+                        className="space-y-3 rounded-lg bg-[#faf8f5] p-3.5 my-2 border border-[#e4dfd8]"
                       >
-                        {coachOptions.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                      {classes.length > 1 && (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <label
+                              htmlFor={`edit-cls-name-${cls.id}`}
+                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                            >
+                              Nama Kelas
+                            </label>
+                            <input
+                              id={`edit-cls-name-${cls.id}`}
+                              type="text"
+                              value={editClsName}
+                              onChange={(e) => setEditClsName(e.target.value)}
+                              required
+                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`edit-cls-schedule-${cls.id}`}
+                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                            >
+                              Jadwal Pertemuan
+                            </label>
+                            <input
+                              id={`edit-cls-schedule-${cls.id}`}
+                              type="text"
+                              value={editClsSchedule}
+                              onChange={(e) => setEditClsSchedule(e.target.value)}
+                              required
+                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`edit-cls-level-${cls.id}`}
+                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                            >
+                              Level Program
+                            </label>
+                            <select
+                              id={`edit-cls-level-${cls.id}`}
+                              value={editClsLevel}
+                              onChange={(e) => setEditClsLevel(e.target.value)}
+                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                            >
+                              <option value="00 Pra-Pemula">00 Pra-Pemula</option>
+                              <option value="01 Basic (Pemula)">
+                                01 Basic (Pemula)
+                              </option>
+                              <option value="02 Intermediate (Taktik)">
+                                02 Intermediate (Taktik &amp; Endgame)
+                              </option>
+                            </select>
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`edit-cls-coach-${cls.id}`}
+                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                            >
+                              Pelatih Pengampu
+                            </label>
+                            <select
+                              id={`edit-cls-coach-${cls.id}`}
+                              value={editClsCoach}
+                              onChange={(e) => setEditClsCoach(e.target.value)}
+                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                            >
+                              {!coachOptions.includes(editClsCoach) &&
+                                editClsCoach && (
+                                  <option value={editClsCoach}>
+                                    {editClsCoach}
+                                  </option>
+                                )}
+                              {coachOptions.map((c) => (
+                                <option key={c} value={c}>
+                                  {c}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingClassId(null)}
+                            className="inline-flex items-center gap-1 rounded-md border border-[#cfc8be] bg-white px-3 py-1.5 text-xs font-semibold text-[#525b6c] transition-colors hover:bg-[#f2eee7]"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            Batal
+                          </button>
+                          <button
+                            type="submit"
+                            className="inline-flex items-center gap-1 rounded-md bg-[#176644] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#125236]"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Simpan Kelas
+                          </button>
+                        </div>
+                      </form>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={cls.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
+                    >
+                      <div>
+                        <p className="text-sm font-bold text-[#161b26]">
+                          {cls.name}
+                        </p>
+                        <p className="text-xs text-[#667085]">
+                          {cls.schedule} · {cls.level} · {classStudentCount} siswa
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <select
+                          aria-label={`Pelatih untuk ${cls.name}`}
+                          value={cls.coachName}
+                          onChange={(e) => {
+                            updateClassRoom(cls.id, { coachName: e.target.value });
+                            addAuditLog(
+                              sessionUser.name,
+                              "Ubah Pelatih Kelas",
+                              `Pelatih kelas "${cls.name}" diubah ke ${e.target.value}.`
+                            );
+                            showNotice(
+                              "ok",
+                              `Pelatih kelas ${cls.name} diubah ke ${e.target.value}.`
+                            );
+                          }}
+                          className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#161b26]"
+                        >
+                          {!coachOptions.includes(cls.coachName) && (
+                            <option value={cls.coachName}>{cls.coachName}</option>
+                          )}
+                          {coachOptions.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
                         <button
                           type="button"
                           onClick={() => {
-                            deleteClassRoom(cls.id);
-                            addAuditLog(
-                              sessionUser.name,
-                              "Hapus Kelas",
-                              `Menghapus kelas "${cls.name}".`
-                            );
-                            showNotice("ok", `Kelas "${cls.name}" dihapus.`);
+                            setEditingClassId(cls.id);
+                            setEditClsName(cls.name);
+                            setEditClsSchedule(cls.schedule);
+                            setEditClsLevel(cls.level);
+                            setEditClsCoach(cls.coachName);
                           }}
-                          className="rounded-md border border-[#fecdca] bg-[#fef3f2] p-2 text-[#b42318] transition-colors hover:bg-[#b42318] hover:text-white"
-                          aria-label={`Hapus kelas ${cls.name}`}
-                          title="Hapus Kelas"
+                          className="rounded-md border border-[#e4dfd8] bg-[#faf8f5] p-2 text-[#161b26] transition-colors hover:bg-[#161b26] hover:text-white"
+                          aria-label={`Edit kelas ${cls.name}`}
+                          title="Edit Kelas"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Pencil className="h-3.5 w-3.5" />
                         </button>
-                      )}
+                        {classes.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmState({
+                                title: "Hapus Kelas Ini?",
+                                description: `Kelas "${cls.name}" akan dihapus. Siswa di dalamnya akan dipindahkan ke kelas aktif lainnya.`,
+                                confirmLabel: "Ya, Hapus Kelas",
+                                tone: "danger",
+                                onConfirm: () => {
+                                  deleteClassRoom(cls.id);
+                                  if (editingClassId === cls.id) {
+                                    setEditingClassId(null);
+                                  }
+                                  addAuditLog(
+                                    sessionUser.name,
+                                    "Hapus Kelas",
+                                    `Menghapus kelas "${cls.name}".`
+                                  );
+                                  showNotice(
+                                    "ok",
+                                    `Kelas "${cls.name}" dihapus.`
+                                  );
+                                },
+                              })
+                            }
+                            className="rounded-md border border-[#fecdca] bg-[#fef3f2] p-2 text-[#b42318] transition-colors hover:bg-[#b42318] hover:text-white"
+                            aria-label={`Hapus kelas ${cls.name}`}
+                            title="Hapus Kelas"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* COACH LIST WITH UPDATE & DELETE */}
+            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+              <h2 className="font-display text-base font-bold text-[#161b26]">
+                Daftar pelatih aktif ({coaches.length})
+              </h2>
+              <div className="mt-3 divide-y divide-[#e4dfd8]">
+                {coaches.map((coach) => {
+                  const isEditingCoach = editingCoachId === coach.id;
+                  const handledClassesCount = classes.filter(
+                    (c) => c.coachName === coach.name
+                  ).length;
+
+                  if (isEditingCoach) {
+                    return (
+                      <form
+                        key={coach.id}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const cleanName = editCoachName.trim();
+                          if (!cleanName) return;
+                          const duplicate = coaches.some(
+                            (c) =>
+                              c.id !== coach.id &&
+                              c.name.trim().toLowerCase() ===
+                                cleanName.toLowerCase()
+                          );
+                          if (duplicate) {
+                            showNotice(
+                              "err",
+                              `Nama pelatih "${cleanName}" sudah digunakan.`
+                            );
+                            return;
+                          }
+                          updateCoach(coach.id, {
+                            name: cleanName,
+                            title: editCoachTitle,
+                            specialty: editCoachSpecialty,
+                            phone: editCoachPhone,
+                          });
+                          addAuditLog(
+                            sessionUser.name,
+                            "Edit Pelatih",
+                            `Memperbarui data pelatih "${coach.name}" → "${cleanName}".`
+                          );
+                          showNotice(
+                            "ok",
+                            `Data pelatih "${cleanName}" berhasil diperbarui.`
+                          );
+                          setEditingCoachId(null);
+                        }}
+                        className="my-2 space-y-3 rounded-lg border border-[#e4dfd8] bg-[#faf8f5] p-3.5"
+                      >
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <label
+                              htmlFor={`edit-coach-name-${coach.id}`}
+                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                            >
+                              Nama Pelatih
+                            </label>
+                            <input
+                              id={`edit-coach-name-${coach.id}`}
+                              type="text"
+                              value={editCoachName}
+                              onChange={(e) => setEditCoachName(e.target.value)}
+                              required
+                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`edit-coach-title-${coach.id}`}
+                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                            >
+                              Gelar / Peran
+                            </label>
+                            <input
+                              id={`edit-coach-title-${coach.id}`}
+                              type="text"
+                              value={editCoachTitle}
+                              onChange={(e) => setEditCoachTitle(e.target.value)}
+                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`edit-coach-specialty-${coach.id}`}
+                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                            >
+                              Fokus / Spesialisasi
+                            </label>
+                            <input
+                              id={`edit-coach-specialty-${coach.id}`}
+                              type="text"
+                              value={editCoachSpecialty}
+                              onChange={(e) =>
+                                setEditCoachSpecialty(e.target.value)
+                              }
+                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`edit-coach-phone-${coach.id}`}
+                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                            >
+                              Kontak / No. WA
+                            </label>
+                            <input
+                              id={`edit-coach-phone-${coach.id}`}
+                              type="text"
+                              value={editCoachPhone}
+                              onChange={(e) => setEditCoachPhone(e.target.value)}
+                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingCoachId(null)}
+                            className="inline-flex items-center gap-1 rounded-md border border-[#cfc8be] bg-white px-3 py-1.5 text-xs font-semibold text-[#525b6c] transition-colors hover:bg-[#f2eee7]"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            Batal
+                          </button>
+                          <button
+                            type="submit"
+                            className="inline-flex items-center gap-1 rounded-md bg-[#176644] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#125236]"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Simpan Pelatih
+                          </button>
+                        </div>
+                      </form>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={coach.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-bold text-[#161b26]">
+                            {coach.name}
+                          </p>
+                          <span className="rounded-md bg-[#f2eee7] px-2 py-0.5 text-xs font-semibold text-[#525b6c]">
+                            {handledClassesCount} kelas
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#667085]">
+                          {[coach.title, coach.specialty, coach.phone]
+                            .filter(Boolean)
+                            .join(" · ") || "Pelatih Catur SSCI"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCoachId(coach.id);
+                            setEditCoachName(coach.name);
+                            setEditCoachTitle(coach.title ?? "");
+                            setEditCoachSpecialty(coach.specialty ?? "");
+                            setEditCoachPhone(coach.phone ?? "");
+                          }}
+                          className="rounded-md border border-[#e4dfd8] bg-[#faf8f5] p-2 text-[#161b26] transition-colors hover:bg-[#161b26] hover:text-white"
+                          aria-label={`Edit pelatih ${coach.name}`}
+                          title="Edit Pelatih"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        {coaches.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmState({
+                                title: "Hapus Pelatih Ini?",
+                                description:
+                                  handledClassesCount > 0
+                                    ? `Pelatih "${coach.name}" saat ini mengampu ${handledClassesCount} kelas. Kelas tersebut akan dialihkan otomatis ke pelatih aktif lainnya.`
+                                    : `Pelatih "${coach.name}" akan dihapus dari daftar pelatih aktif.`,
+                                confirmLabel: "Ya, Hapus Pelatih",
+                                tone: "danger",
+                                onConfirm: () => {
+                                  deleteCoach(coach.id);
+                                  if (editingCoachId === coach.id) {
+                                    setEditingCoachId(null);
+                                  }
+                                  addAuditLog(
+                                    sessionUser.name,
+                                    "Hapus Pelatih",
+                                    `Menghapus pelatih "${coach.name}".`
+                                  );
+                                  showNotice(
+                                    "ok",
+                                    `Pelatih "${coach.name}" dihapus.`
+                                  );
+                                },
+                              })
+                            }
+                            className="rounded-md border border-[#fecdca] bg-[#fef3f2] p-2 text-[#b42318] transition-colors hover:bg-[#b42318] hover:text-white"
+                            aria-label={`Hapus pelatih ${coach.name}`}
+                            title="Hapus Pelatih"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -1219,6 +2121,29 @@ export function AdminDashboard({
         </div>
       )}
 
+      {/* TAB: ADMIN VISUAL PUZZLE BUILDER */}
+      {tab === "puzzleBuilder" && (
+        <AdminPuzzleBuilder
+          actorName={sessionUser.name}
+          editingPuzzle={editingPuzzle}
+          onDraftChange={setPuzzleDraftDirty}
+          onCancelEdit={() => {
+            setPuzzleDraftDirty(false);
+            setEditingPuzzle(null);
+          }}
+          onPublished={(title) => {
+            setPuzzleDraftDirty(false);
+            showNotice(
+              "ok",
+              editingPuzzle
+                ? `Perubahan puzzle "${title}" siap disinkronkan.`
+                : `Puzzle "${title}" sudah diperiksa dan siap disinkronkan.`
+            );
+            setEditingPuzzle(null);
+          }}
+        />
+      )}
+
       {/* TAB 4: CURRICULUM & ASSIGNMENTS */}
       {tab === "content" && (
         <div className="grid items-start gap-6 lg:grid-cols-2">
@@ -1249,15 +2174,23 @@ export function AdminDashboard({
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      deleteLesson(l.id);
-                      addAuditLog(
-                        sessionUser.name,
-                        "Hapus Materi",
-                        `Menghapus lesson "${l.title}".`
-                      );
-                      showNotice("ok", `Lesson "${l.title}" dihapus.`);
-                    }}
+                    onClick={() =>
+                      setConfirmState({
+                        title: "Hapus Materi Interaktif?",
+                        description: `Materi "${l.title}" akan diarsipkan dari daftar portal siswa.`,
+                        confirmLabel: "Ya, Hapus Materi",
+                        tone: "danger",
+                        onConfirm: () => {
+                          deleteLesson(l.id);
+                          addAuditLog(
+                            sessionUser.name,
+                            "Hapus Materi",
+                            `Menghapus lesson "${l.title}".`
+                          );
+                          showNotice("ok", `Lesson "${l.title}" dihapus.`);
+                        },
+                      })
+                    }
                     className="rounded-md border border-[#fecdca] bg-[#fef3f2] p-2 text-[#b42318] transition-colors hover:bg-[#b42318] hover:text-white"
                     aria-label={`Hapus materi ${l.title}`}
                     title="Hapus Materi"
@@ -1288,10 +2221,18 @@ export function AdminDashboard({
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        deleteAssignment(a.id);
-                        showNotice("ok", `PR "${a.title}" dihapus.`);
-                      }}
+                      onClick={() =>
+                        setConfirmState({
+                          title: "Hapus PR / Tugas?",
+                          description: `PR "${a.title}" akan dihapus dari kelas terkait.`,
+                          confirmLabel: "Ya, Hapus PR",
+                          tone: "danger",
+                          onConfirm: () => {
+                            deleteAssignment(a.id);
+                            showNotice("ok", `PR "${a.title}" dihapus.`);
+                          },
+                        })
+                      }
                       className="rounded-md border border-[#fecdca] bg-[#fef3f2] p-2 text-[#b42318] transition-colors hover:bg-[#b42318] hover:text-white"
                       aria-label={`Hapus PR ${a.title}`}
                     >
@@ -1303,33 +2244,152 @@ export function AdminDashboard({
             </div>
 
             <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-              <h2 className="font-display text-base font-bold text-[#161b26]">
-                Bank puzzle taktik ({puzzles.length})
-              </h2>
-              <div className="mt-3 max-h-56 divide-y divide-[#e4dfd8] overflow-y-auto pr-1">
-                {puzzles.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex items-center justify-between gap-2 py-2 text-xs"
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-base font-bold text-[#161b26]">
+                  Bank puzzle taktik ({puzzles.length})
+                </h2>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const res = auditAllPuzzles();
+                      addAuditLog(
+                        sessionUser.name,
+                        "Audit Puzzle",
+                        `Audit ${res.total} puzzle: ${res.passed} valid, ${res.flagged} ditandai needs_review.`
+                      );
+                      showNotice(
+                        res.flagged === 0 ? "ok" : "err",
+                        `Audit selesai: ${res.passed}/${res.total} puzzle lolos FIDE & cek taktis (${res.flagged} needs_review).`
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#cfc8be] bg-[#faf8f5] px-2.5 py-1 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
                   >
-                    <div>
-                      <p className="font-semibold text-[#161b26]">{p.title}</p>
-                      <p className="font-mono text-[11px] text-[#667085] tabular-nums">
-                        ELO {p.rating} ·{" "}
-                        {p.source === "ssci_custom" ? "Custom SSCI" : "Lichess CC0"}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => deletePuzzle(p.id)}
-                      className="rounded-md p-1.5 text-[#b42318] hover:bg-[#fef3f2]"
-                      aria-label={`Hapus puzzle ${p.title}`}
-                      title="Hapus Puzzle"
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#176644]" />
+                    Audit Semua Puzzle
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingPuzzle(null);
+                      setTab("puzzleBuilder");
+                    }}
+                    className="rounded-md bg-[#c04954] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#a73a44]"
+                  >
+                    + Builder
+                  </button>
+                </div>
+              </div>
+
+              {/* Filter & Search Bank Puzzle */}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <input
+                  id="admin-puzzle-search"
+                  aria-label="Cari judul atau tema puzzle"
+                  type="text"
+                  value={puzzleSearch}
+                  onChange={(e) => setPuzzleSearch(e.target.value)}
+                  placeholder="Cari judul/tema puzzle..."
+                  className="min-w-[160px] flex-1 rounded-md border border-[#cfc8be] bg-[#faf8f5] px-2.5 py-1.5 text-xs text-[#161b26]"
+                />
+                <select
+                  id="admin-puzzle-status-filter"
+                  aria-label="Filter status puzzle"
+                  value={puzzleStatusFilter}
+                  onChange={(e) =>
+                    setPuzzleStatusFilter(
+                      e.target.value as
+                        | "all"
+                        | "published"
+                        | "draft"
+                        | "needs_review"
+                    )
+                  }
+                  className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#161b26]"
+                >
+                  <option value="all">Semua ({puzzles.length})</option>
+                  <option value="published">Published</option>
+                  <option value="draft">Draft</option>
+                  <option value="needs_review">Needs Review</option>
+                </select>
+              </div>
+
+              <div className="mt-3 max-h-64 divide-y divide-[#e4dfd8] overflow-y-auto pr-1">
+                {filteredPuzzles.map((p) => {
+                  const st = p.status ?? "published";
+                  const sourceLabel =
+                    p.source === "ssci_custom"
+                      ? "Custom SSCI"
+                      : p.source === "chesscom"
+                      ? "Chess.com"
+                      : "Lichess CC0";
+                  return (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between gap-2 py-2.5 text-xs"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate font-semibold text-[#161b26]">
+                            {p.title}
+                          </p>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                              st === "published"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : st === "needs_review"
+                                ? "bg-rose-50 text-rose-800"
+                                : "bg-amber-50 text-amber-800"
+                            }`}
+                          >
+                            {st}
+                          </span>
+                        </div>
+                        <p className="font-mono text-xs text-[#667085] tabular-nums">
+                          ELO {p.rating} · {sourceLabel}
+                          {p.isEngineVerified ? " · Terverifikasi" : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingPuzzle(p);
+                            setTab("puzzleBuilder");
+                          }}
+                          className="rounded-md border border-[#cfc8be] bg-white p-1.5 text-[#161b26] hover:bg-[#f1ede8]"
+                          aria-label={`Edit puzzle ${p.title}`}
+                          title="Edit di Puzzle Builder"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              title: "Hapus Puzzle?",
+                              description: `Puzzle "${p.title}" akan diarsipkan dari bank soal siswa.`,
+                              confirmLabel: "Ya, Hapus Puzzle",
+                              tone: "danger",
+                              onConfirm: () => {
+                                deletePuzzle(p.id);
+                                showNotice(
+                                  "ok",
+                                  `Puzzle "${p.title}" dihapus.`
+                                );
+                              },
+                            })
+                          }
+                          className="rounded-md p-1.5 text-[#b42318] hover:bg-[#fef3f2]"
+                          aria-label={`Hapus puzzle ${p.title}`}
+                          title="Hapus Puzzle"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1378,6 +2438,104 @@ export function AdminDashboard({
               </div>
             </div>
 
+            {/* PRD v3: AI Response Cache & Database Storage Monitor */}
+            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Database className="h-4 w-4 text-[#c04954]" />
+                  <h2 className="font-display text-base font-bold text-[#161b26]">
+                    AI Response Cache &amp; Status Database v3
+                  </h2>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                    aiCacheStats?.storageMode === "postgresql"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-900"
+                  }`}
+                >
+                  {aiCacheStats?.storageMode === "postgresql"
+                    ? "PostgreSQL Cloud (Drizzle)"
+                    : "Server Local JSON (Siap Migrasi Postgres)"}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-[#525b6c]">
+                Respons AI Coach Pipo disimpan dengan hash SHA-256 per posisi FEN+langkah
+                untuk menghemat kuota Gemini API hingga ~70%.
+              </p>
+
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div className="rounded-lg bg-[#faf8f5] p-3">
+                  <p className="text-xs text-[#667085]">Entri Cache Tersimpan</p>
+                  <p className="mt-0.5 font-mono text-xl font-extrabold text-[#161b26] tabular-nums">
+                    {aiCacheStats?.totalEntries ?? 0}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-emerald-50 p-3">
+                  <p className="inline-flex items-center gap-1 text-xs text-emerald-800">
+                    <Zap className="h-3.5 w-3.5" />
+                    Cache Hit (Hemat API)
+                  </p>
+                  <p className="mt-0.5 font-mono text-xl font-extrabold text-emerald-900 tabular-nums">
+                    {aiCacheStats?.totalHits ?? 0}x
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={fetchAiCacheStats}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3 py-1.5 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Segarkan Statistik
+                </button>
+                <button
+                  type="button"
+                  disabled={clearingCache}
+                  onClick={() =>
+                    setConfirmState({
+                      title: "Bersihkan AI Response Cache?",
+                      description:
+                        "Semua entri cache respons Coach Pipo akan dihapus. Pertanyaan berikutnya akan memanggil Gemini API kembali.",
+                      confirmLabel: "Ya, Bersihkan Cache",
+                      tone: "danger",
+                      onConfirm: async () => {
+                        setClearingCache(true);
+                        try {
+                          const res = await fetch("/api/admin/ai-cache", {
+                            method: "DELETE",
+                          });
+                          if (res.ok) {
+                            const d = (await res.json()) as {
+                              deletedCount: number;
+                            };
+                            addAuditLog(
+                              sessionUser.name,
+                              "Bersihkan AI Cache",
+                              `Menghapus ${d.deletedCount} entri cache AI Coach.`
+                            );
+                            showNotice(
+                              "ok",
+                              `Berhasil membersihkan ${d.deletedCount} entri AI Response Cache.`
+                            );
+                            fetchAiCacheStats();
+                          }
+                        } finally {
+                          setClearingCache(false);
+                        }
+                      },
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-1.5 text-xs font-semibold text-[#b42318] hover:bg-[#fee4e2] disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {clearingCache ? "Membersihkan..." : "Bersihkan AI Cache"}
+                </button>
+              </div>
+            </div>
+
             {/* Operational Maintenance & Backup */}
             <div className="space-y-2.5 rounded-xl border border-[#e4dfd8] bg-white p-5">
               <h2 className="font-display text-base font-bold text-[#161b26]">
@@ -1386,18 +2544,27 @@ export function AdminDashboard({
 
               <button
                 type="button"
-                onClick={() => {
-                  resetWeeklyLeaderboard();
-                  addAuditLog(
-                    sessionUser.name,
-                    "Reset Mingguan",
-                    "Leaderboard mingguan di-reset ke 0 XP & Streak Freeze diisi ulang."
-                  );
-                  showNotice(
-                    "ok",
-                    "Leaderboard mingguan berhasil di-reset dan Streak Freeze siswa diisi ulang."
-                  );
-                }}
+                onClick={() =>
+                  setConfirmState({
+                    title: "Reset Leaderboard Mingguan?",
+                    description:
+                      "XP mingguan seluruh siswa akan diatur ulang ke 0 dan Streak Freeze diisi ulang menjadi 2.",
+                    confirmLabel: "Ya, Reset Mingguan",
+                    tone: "primary",
+                    onConfirm: () => {
+                      resetWeeklyLeaderboard();
+                      addAuditLog(
+                        sessionUser.name,
+                        "Reset Mingguan",
+                        "Leaderboard mingguan di-reset ke 0 XP & Streak Freeze diisi ulang."
+                      );
+                      showNotice(
+                        "ok",
+                        "Leaderboard mingguan berhasil di-reset dan Streak Freeze siswa diisi ulang."
+                      );
+                    },
+                  })
+                }
                 className="flex w-full items-center justify-between rounded-md border border-[#cfc8be] bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
               >
                 <span>Reset Leaderboard Mingguan &amp; Isi Ulang Streak Freeze</span>
@@ -1422,12 +2589,39 @@ export function AdminDashboard({
                 <Download className="h-4 w-4 text-[#525b6c]" />
               </button>
 
+              <label
+                htmlFor="admin-restore-backup-input"
+                className="flex w-full cursor-pointer items-center justify-between rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3.5 py-2.5 text-left text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+              >
+                <span>Restore Backup Sekolah dari File JSON</span>
+                <Upload className="h-4 w-4 text-[#a4343f]" />
+                <input
+                  id="admin-restore-backup-input"
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleRestoreBackupFile}
+                  className="hidden"
+                />
+              </label>
+
               <button
                 type="button"
-                onClick={() => {
-                  resetDemoData();
-                  showNotice("ok", "Data demo lokal dikembalikan ke kondisi awal.");
-                }}
+                onClick={() =>
+                  setConfirmState({
+                    title: "Reset Seluruh Data Demo?",
+                    description:
+                      "Kurikulum, kelas, PR, dan progres siswa lokal akan dikembalikan ke data awal bawaan SSCI.",
+                    confirmLabel: "Ya, Reset Data Demo",
+                    tone: "danger",
+                    onConfirm: () => {
+                      resetDemoData();
+                      showNotice(
+                        "ok",
+                        "Data demo lokal dikembalikan ke kondisi awal."
+                      );
+                    },
+                  })
+                }
                 className="flex w-full items-center justify-between rounded-md border border-[#fecdca] bg-[#fef3f2] px-3.5 py-2.5 text-left text-xs font-semibold text-[#b42318] transition-colors hover:bg-[#b42318] hover:text-white"
               >
                 <span>Reset Data Demo Kurikulum &amp; Progres Lokal</span>
@@ -1448,14 +2642,14 @@ export function AdminDashboard({
                     <span className="font-semibold text-[#a4343f]">
                       {log.action}
                     </span>
-                    <span className="font-mono text-[11px] text-[#667085] tabular-nums">
+                    <span className="font-mono text-xs text-[#667085] tabular-nums">
                       {log.timestamp}
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-[#161b26]">
                     {log.detail}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-[#667085]">
+                  <p className="mt-0.5 text-xs text-[#667085]">
                     Aktor: {log.actor}
                   </p>
                 </div>
@@ -1464,6 +2658,20 @@ export function AdminDashboard({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title ?? ""}
+        description={confirmState?.description ?? ""}
+        confirmLabel={confirmState?.confirmLabel ?? "Konfirmasi"}
+        danger={confirmState?.tone !== "primary"}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={async () => {
+          const fn = confirmState?.onConfirm;
+          setConfirmState(null);
+          if (fn) await fn();
+        }}
+      />
     </div>
   );
 }

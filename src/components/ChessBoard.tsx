@@ -1,8 +1,46 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ModalSurface } from "@/components/ModalSurface";
 import { Chess, type Color, type PieceSymbol, type Square } from "chess.js";
-import type { BoardArrow, BoardHighlight } from "@/types/ssci";
+import type { BoardArrow, BoardHighlight, BoardTheme } from "@/types/ssci";
+
+export const BOARD_THEME_PALETTES: Record<
+  BoardTheme,
+  {
+    label: string;
+    light: string;
+    dark: string;
+    frame: string;
+    coordOnLight: string;
+    coordOnDark: string;
+  }
+> = {
+  wood: {
+    label: "Kayu Turnamen",
+    light: "#f0e4d2",
+    dark: "#9c7252",
+    frame: "#2b2420",
+    coordOnLight: "#6e4e37",
+    coordOnDark: "#f8efe3",
+  },
+  green: {
+    label: "Hijau Klub",
+    light: "#eeeed2",
+    dark: "#658f4d",
+    frame: "#263322",
+    coordOnLight: "#446334",
+    coordOnDark: "#f4f6e8",
+  },
+  blue: {
+    label: "Biru Akademi",
+    light: "#e6edf5",
+    dark: "#5c7fa3",
+    frame: "#1d2938",
+    coordOnLight: "#3b5672",
+    coordOnDark: "#f1f5f9",
+  },
+};
 
 interface ChessBoardProps {
   fen: string;
@@ -14,6 +52,8 @@ interface ChessBoardProps {
   lastMove?: { from: string; to: string } | null;
   evalCp?: number | null;
   showEvalBar?: boolean;
+  hideCoordinates?: boolean;
+  boardTheme?: BoardTheme;
   onMove?: (from: string, to: string, promotion?: PieceSymbol) => boolean | void;
   onSquareClick?: (square: string) => void;
   sizeClass?: string;
@@ -21,6 +61,10 @@ interface ChessBoardProps {
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 const RANKS = ["8", "7", "6", "5", "4", "3", "2", "1"];
+
+const PIECE_NAMES: Record<PieceSymbol, string> = {
+  p: "Pion", n: "Kuda", b: "Gajah", r: "Benteng", q: "Menteri", k: "Raja",
+};
 
 const ARROW_COLORS: Record<NonNullable<BoardArrow["color"]>, string> = {
   green: "#059669",
@@ -31,13 +75,13 @@ const ARROW_COLORS: Record<NonNullable<BoardArrow["color"]>, string> = {
 };
 
 const HIGHLIGHT_CLASSES: Record<BoardHighlight["color"], string> = {
-  green: "bg-emerald-500/40 ring-inset ring-2 ring-emerald-600",
-  yellow: "bg-amber-300/55 ring-inset ring-2 ring-amber-500",
-  red: "bg-rose-500/45 ring-inset ring-2 ring-rose-600",
-  blue: "bg-sky-500/40 ring-inset ring-2 ring-sky-600",
+  green: "bg-emerald-500/35 shadow-[inset_0_0_0_3px_#059669]",
+  yellow: "bg-amber-300/45 shadow-[inset_0_0_0_3px_#d97706]",
+  red: "bg-rose-500/40 shadow-[inset_0_0_0_3px_#e11d48]",
+  blue: "bg-sky-500/35 shadow-[inset_0_0_0_3px_#2563eb]",
 };
 
-function PieceSvg({ type, color }: { type: PieceSymbol; color: Color }) {
+export function PieceSvg({ type, color }: { type: PieceSymbol; color: Color }) {
   const fill = color === "w" ? "#ffffff" : "#1e293b";
   const stroke = "#0f172a";
   const detail = color === "w" ? "#0f172a" : "#cbd5e1";
@@ -128,10 +172,15 @@ export function ChessBoard({
   lastMove = null,
   evalCp = null,
   showEvalBar = false,
+  hideCoordinates = false,
+  boardTheme = "wood",
   onMove,
   onSquareClick,
   sizeClass = "w-full max-w-[490px]",
 }: ChessBoardProps) {
+  const palette = BOARD_THEME_PALETTES[boardTheme] ?? BOARD_THEME_PALETTES.wood;
+  const squares = useRef<Partial<Record<Square, HTMLButtonElement>>>({});
+  const [focusedSquare, setFocusedSquare] = useState<Square>(orientation === "white" ? "a8" : "h1");
   const [selectedSq, setSelectedSq] = useState<Square | null>(null);
   const [dragFrom, setDragFrom] = useState<Square | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{
@@ -140,26 +189,51 @@ export function ChessBoard({
     color: Color;
   } | null>(null);
 
-  const chess = useMemo(() => {
-    try {
-      return new Chess(fen);
-    } catch {
-      return new Chess();
-    }
+  // Always clear stale square selection / promotion modal when FEN changes!
+  useEffect(() => {
+    setSelectedSq(null);
+    setDragFrom(null);
+    setPendingPromotion(null);
   }, [fen]);
 
+  const isEmptyTrainingBoard = fen.trim().startsWith("8/8/8/8/8/8/8/8");
+
+  const { chess, fenError } = useMemo(() => {
+    if (isEmptyTrainingBoard) {
+      return { chess: new Chess(), fenError: null as string | null };
+    }
+    try {
+      return { chess: new Chess(fen), fenError: null as string | null };
+    } catch (err) {
+      return {
+        chess: new Chess(),
+        fenError:
+          err instanceof Error
+            ? `Posisi FEN tidak valid (${err.message})`
+            : "Posisi FEN tidak valid.",
+      };
+    }
+  }, [fen, isEmptyTrainingBoard]);
+
   const legalTargets = useMemo(() => {
-    if (!selectedSq || !interactive) return new Map<string, boolean>();
+    if (isEmptyTrainingBoard || !selectedSq || !interactive) {
+      return new Map<string, boolean>();
+    }
     const moves = chess.moves({ square: selectedSq, verbose: true });
     const map = new Map<string, boolean>();
     for (const m of moves) {
       map.set(m.to, Boolean(m.captured));
     }
     return map;
-  }, [chess, selectedSq, interactive]);
+  }, [chess, selectedSq, interactive, isEmptyTrainingBoard]);
 
   const checkedKingSq = useMemo(() => {
-    if (!chess.inCheck()) return null;
+    if (isEmptyTrainingBoard) return null;
+    try {
+      if (!chess.inCheck()) return null;
+    } catch {
+      return null;
+    }
     const turn = chess.turn();
     const board = chess.board();
     for (let r = 0; r < 8; r++) {
@@ -171,7 +245,7 @@ export function ChessBoard({
       }
     }
     return null;
-  }, [chess]);
+  }, [chess, isEmptyTrainingBoard]);
 
   const highlightMap = useMemo(() => {
     const map = new Map<string, BoardHighlight["color"]>();
@@ -181,6 +255,19 @@ export function ChessBoard({
 
   const displayRanks = orientation === "white" ? RANKS : [...RANKS].reverse();
   const displayFiles = orientation === "white" ? FILES : [...FILES].reverse();
+
+  function moveFocus(event: React.KeyboardEvent<HTMLButtonElement>, row: number, column: number) {
+    const offsets: Record<string, [number, number]> = {
+      ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0],
+    };
+    const offset = offsets[event.key];
+    if (!offset) return;
+    event.stopPropagation();
+    event.preventDefault();
+    const rank = displayRanks[row + offset[0]];
+    const file = displayFiles[column + offset[1]];
+    if (rank && file) squares.current[(file + rank) as Square]?.focus();
+  }
 
   function canMoveColor(color: Color) {
     if (!interactive) return false;
@@ -249,41 +336,67 @@ export function ChessBoard({
 
   return (
     <div className={`flex items-stretch gap-3 ${sizeClass}`}>
-      {showEvalBar && (
-        <div
-          className="relative flex w-7 shrink-0 flex-col overflow-hidden rounded-lg border border-[#cfc8be] bg-[#1e2430]"
-          title={`Evaluasi Mesin: ${evalLabel}`}
-        >
+      {showEvalBar && (() => {
+        const isWhiteAdvantage = (evalCp ?? 0) >= 0;
+        // White orientation: Black dark bar on TOP, White light bar on BOTTOM.
+        // Black orientation: White light bar on TOP, Black dark bar on BOTTOM!
+        const topIsWhite = orientation === "black";
+        const topHeightPct = topIsWhite ? whiteEvalPct : 100 - whiteEvalPct;
+        const labelAtTop = topIsWhite ? isWhiteAdvantage : !isWhiteAdvantage;
+        const labelOnLight = isWhiteAdvantage;
+        return (
           <div
-            className="w-full bg-[#1e2430] transition-[height] duration-300"
-            style={{
-              height: `${
-                orientation === "white" ? 100 - whiteEvalPct : whiteEvalPct
-              }%`,
-            }}
-          />
-          <div className="w-full flex-1 bg-[#f5f2ed]" />
-          <span
-            className={`pointer-events-none absolute left-1/2 -translate-x-1/2 font-mono text-[9px] font-bold tabular-nums ${
-              (evalCp ?? 0) >= 0
-                ? "bottom-1.5 text-[#161b26]"
-                : "top-1.5 text-white"
-            }`}
+            className="relative flex w-7 shrink-0 flex-col overflow-hidden rounded-lg border border-[#cfc8be]"
+            style={{ backgroundColor: topIsWhite ? "#1e2430" : "#f5f2ed" }}
+            title={`Evaluasi Mesin: ${evalLabel} (${isWhiteAdvantage ? "Putih unggul" : "Hitam unggul"})`}
+            aria-label={`Eval bar ${evalLabel}`}
           >
-            {evalLabel}
-          </span>
-        </div>
-      )}
+            <div
+              className="w-full transition-[height] duration-300"
+              style={{
+                height: `${topHeightPct}%`,
+                backgroundColor: topIsWhite ? "#f5f2ed" : "#1e2430",
+              }}
+            />
+            <div
+              className="w-full flex-1"
+              style={{
+                backgroundColor: topIsWhite ? "#1e2430" : "#f5f2ed",
+              }}
+            />
+            <span
+              className={`pointer-events-none absolute left-1/2 -translate-x-1/2 font-mono text-[9px] font-bold tabular-nums ${
+                labelAtTop ? "top-1.5" : "bottom-1.5"
+              } ${labelOnLight ? "text-[#161b26]" : "text-white"}`}
+            >
+              {evalLabel}
+            </span>
+          </div>
+        );
+      })()}
 
-      {/* Papan catur bergaya kayu turnamen hangat */}
-      <div className="relative aspect-square w-full rounded-xl border-2 border-[#2b2420] bg-[#2b2420] p-1 shadow-sm">
+      {/* Papan catur terkalibrasi FIDE (a1 gelap, h1 terang) */}
+      <div
+        className="relative aspect-square w-full rounded-xl border-2 p-1 shadow-sm"
+        style={{ borderColor: palette.frame, backgroundColor: palette.frame }}
+      >
+        {fenError && (
+          <div
+            role="alert"
+            className="absolute inset-x-3 top-3 z-50 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-xs font-semibold text-[#b42318] shadow-sm"
+          >
+            {fenError}
+          </div>
+        )}
         <div className="relative h-full w-full overflow-hidden rounded-lg">
           <div className="grid h-full w-full grid-cols-8 grid-rows-8">
             {displayRanks.map((rank, rIdx) =>
               displayFiles.map((file, fIdx) => {
                 const sq = `${file}${rank}` as Square;
-                const isLight = (FILES.indexOf(file) + Number(rank)) % 2 === 1;
-                const piece = chess.get(sq);
+                // FIDE standard: fileIndex (a=0..h=7) + rankIndex (1=0..8=7) even => dark (a1 & h8 dark; h1 & a8 light)
+                const isLight =
+                  (FILES.indexOf(file) + (Number(rank) - 1)) % 2 === 1;
+                const piece = isEmptyTrainingBoard ? undefined : chess.get(sq);
                 const isSelected = selectedSq === sq;
                 const isTarget = legalTargets.has(sq);
                 const isCaptureTarget = legalTargets.get(sq) === true;
@@ -296,6 +409,13 @@ export function ChessBoard({
                   <button
                     key={sq}
                     type="button"
+                    ref={(element) => {
+                      if (element) squares.current[sq] = element;
+                      else delete squares.current[sq];
+                    }}
+                    tabIndex={focusedSquare === sq ? 0 : -1}
+                    onFocus={() => setFocusedSquare(sq)}
+                    onKeyDown={(event) => moveFocus(event, rIdx, fIdx)}
                     onClick={() => handleSquareTap(sq)}
                     onDragOver={(e) => {
                       if (interactive) e.preventDefault();
@@ -307,10 +427,12 @@ export function ChessBoard({
                       }
                       setDragFrom(null);
                     }}
-                    className={`relative flex items-center justify-center p-0 transition-colors focus-visible:z-30 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#c04954] ${
-                      isLight ? "bg-[#f0e4d2]" : "bg-[#9c7252]"
-                    }`}
-                    aria-label={`Kotak ${sq}`}
+                    className="relative box-border flex items-center justify-center overflow-hidden p-0 transition-colors focus-visible:z-30 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#c04954]"
+                    style={{
+                      backgroundColor: isLight ? palette.light : palette.dark,
+                    }}
+                    aria-label={`Kotak ${sq}, ${piece ? PIECE_NAMES[piece.type] + (piece.color === "w" ? " Putih" : " Hitam") : "kosong"}`}
+                    aria-pressed={interactive ? isSelected : undefined}
                   >
                     {/* Last move tint */}
                     {isLast && (
@@ -326,7 +448,7 @@ export function ChessBoard({
 
                     {/* Selected square */}
                     {isSelected && (
-                      <span className="pointer-events-none absolute inset-0 bg-[#fde047]/65 ring-inset ring-2 ring-[#0f172a]" />
+                      <span className="pointer-events-none absolute inset-0 bg-[#fde047]/55 shadow-[inset_0_0_0_3px_#0f172a]" />
                     )}
 
                     {/* Check alert glow */}
@@ -335,20 +457,22 @@ export function ChessBoard({
                     )}
 
                     {/* Coordinates */}
-                    {fIdx === 0 && (
+                    {!hideCoordinates && fIdx === 0 && (
                       <span
-                        className={`pointer-events-none absolute left-1 top-0.5 font-mono text-[10px] font-bold leading-none ${
-                          isLight ? "text-[#6e4e37]" : "text-[#f8efe3]"
-                        }`}
+                        className="pointer-events-none absolute left-1 top-0.5 font-mono text-[10px] font-bold leading-none"
+                        style={{
+                          color: isLight ? palette.coordOnLight : palette.coordOnDark,
+                        }}
                       >
                         {rank}
                       </span>
                     )}
-                    {rIdx === 7 && (
+                    {!hideCoordinates && rIdx === 7 && (
                       <span
-                        className={`pointer-events-none absolute bottom-0.5 right-1 font-mono text-[10px] font-bold leading-none ${
-                          isLight ? "text-[#6e4e37]" : "text-[#f8efe3]"
-                        }`}
+                        className="pointer-events-none absolute bottom-0.5 right-1 font-mono text-[10px] font-bold leading-none"
+                        style={{
+                          color: isLight ? palette.coordOnLight : palette.coordOnDark,
+                        }}
                       >
                         {file}
                       </span>
@@ -441,17 +565,18 @@ export function ChessBoard({
 
           {/* Pawn Promotion Picker */}
           {pendingPromotion && (
-            <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#161b26]/55">
-              <div className="rounded-xl border border-[#e4dfd8] bg-white p-4 shadow-md">
+            <ModalSurface label="Pilih Promosi Pion" onDismiss={() => setPendingPromotion(null)} className="max-w-xs">
+              <div className="p-4">
                 <p className="mb-3 text-center text-sm font-bold text-[#161b26]">
                   Pilih Promosi Pion
                 </p>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap justify-center gap-2">
                   {(["q", "r", "b", "n"] as PieceSymbol[]).map((promo) => (
                     <button
                       key={promo}
                       type="button"
-                      aria-label={`Promosi ke ${promo.toUpperCase()}`}
+                      aria-label={`Promosi ke ${PIECE_NAMES[promo]}`}
+                      data-initial-focus={promo === "q" ? true : undefined}
                       onClick={() => {
                         onMove?.(pendingPromotion.from, pendingPromotion.to, promo);
                         setPendingPromotion(null);
@@ -463,7 +588,7 @@ export function ChessBoard({
                   ))}
                 </div>
               </div>
-            </div>
+            </ModalSurface>
           )}
         </div>
       </div>

@@ -1,30 +1,38 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chess, type Color, type PieceSymbol } from "chess.js";
 import {
+  BarChart3,
   Bot,
+  Clock,
   Flag,
   Lightbulb,
+  Loader2,
   MessageSquare,
   RotateCcw,
   Swords,
   Undo2,
+  Volume2,
 } from "lucide-react";
+import { BotAvatar } from "@/components/BotAvatar";
 import { ChessBoard } from "@/components/ChessBoard";
+import type { IncomingGameForReview } from "@/components/GameReviewView";
 import { PipoMascot } from "@/components/PipoMascot";
 import { BOT_PERSONAS } from "@/data/curriculum";
-import {
-  analyzeStudentMove,
-  evaluateBoardStatic,
-  findBestMove,
-  pickBotMove,
-} from "@/lib/chess-engine";
+import { speakIndonesian } from "@/lib/audio-manager";
+import { evaluateBoardStatic } from "@/lib/chess-engine";
 import { playChessSound } from "@/lib/sounds";
+import {
+  analyzeStudentMoveWithStockfish,
+  evaluateWithStockfish,
+  pickStockfishBotMove,
+} from "@/lib/stockfish-client";
 import { useSsci } from "@/lib/store";
 import type {
   BoardArrow,
   BotPersona,
+  BotTier,
   MoveAnalysis,
   MoveClassification,
   PipoMood,
@@ -34,6 +42,7 @@ import type {
 interface PracticeBotViewProps {
   initialDrillId?: string | null;
   onClearInitial?: () => void;
+  onAnalyzeGame?: (game: IncomingGameForReview) => void;
 }
 
 interface AiCoachReply {
@@ -41,94 +50,427 @@ interface AiCoachReply {
   explanation: string;
   tip: string;
   provider: string;
+  quota?: { used: number; limit: number; remaining: number };
+}
+
+type ClockPresetId = "none" | "10+0" | "10+5" | "5+3";
+
+const CLOCK_PRESETS: Record<
+  ClockPresetId,
+  { label: string; baseSec: number; incSec: number }
+> = {
+  none: { label: "Tanpa Waktu", baseSec: 0, incSec: 0 },
+  "10+0": { label: "10+0", baseSec: 600, incSec: 0 },
+  "10+5": { label: "10+5", baseSec: 600, incSec: 5 },
+  "5+3": { label: "5+3", baseSec: 300, incSec: 3 },
+};
+
+const START_FEN =
+  "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+const PIECE_VALUES: Record<PieceSymbol, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 0,
+};
+
+const PIECE_GLYPH_WHITE: Record<Exclude<PieceSymbol, "k">, string> = {
+  q: "♕",
+  r: "♖",
+  b: "♗",
+  n: "♘",
+  p: "♙",
+};
+
+const PIECE_GLYPH_BLACK: Record<Exclude<PieceSymbol, "k">, string> = {
+  q: "♛",
+  r: "♜",
+  b: "♝",
+  n: "♞",
+  p: "♟",
+};
+
+const INITIAL_COUNTS: Record<Exclude<PieceSymbol, "k">, number> = {
+  q: 1,
+  r: 2,
+  b: 2,
+  n: 2,
+  p: 8,
+};
+
+function computeMaterialAndCaptures(startFen: string, currentFen: string) {
+  const countPieces = (f: string) => {
+    const out: Record<"w" | "b", Record<Exclude<PieceSymbol, "k">, number>> = {
+      w: { q: 0, r: 0, b: 0, n: 0, p: 0 },
+      b: { q: 0, r: 0, b: 0, n: 0, p: 0 },
+    };
+    try {
+      const c = new Chess(f);
+      for (const row of c.board()) {
+        for (const sq of row) {
+          if (sq && sq.type !== "k") {
+            out[sq.color][sq.type]++;
+          }
+        }
+      }
+    } catch {
+      return out;
+    }
+    return out;
+  };
+
+  const base = startFen === START_FEN
+    ? { w: { ...INITIAL_COUNTS }, b: { ...INITIAL_COUNTS } }
+    : countPieces(startFen);
+  const cur = countPieces(currentFen);
+
+  const order: Array<Exclude<PieceSymbol, "k">> = ["q", "r", "b", "n", "p"];
+  const capturedByWhite: Array<Exclude<PieceSymbol, "k">> = [];
+  const capturedByBlack: Array<Exclude<PieceSymbol, "k">> = [];
+
+  for (const t of order) {
+    const lostBlack = Math.max(0, base.b[t] - cur.b[t]);
+    for (let i = 0; i < lostBlack; i++) capturedByWhite.push(t);
+    const lostWhite = Math.max(0, base.w[t] - cur.w[t]);
+    for (let i = 0; i < lostWhite; i++) capturedByBlack.push(t);
+  }
+
+  let whiteMat = 0;
+  let blackMat = 0;
+  for (const t of order) {
+    whiteMat += cur.w[t] * PIECE_VALUES[t];
+    blackMat += cur.b[t] * PIECE_VALUES[t];
+  }
+
+  return {
+    capturedByWhite,
+    capturedByBlack,
+    whiteDiff: whiteMat - blackMat,
+  };
+}
+
+function buildReplayChess(startFen: string, sans: string[]): Chess {
+  const c = new Chess(startFen);
+  for (const san of sans) {
+    try {
+      c.move(san);
+    } catch {
+      break;
+    }
+  }
+  return c;
+}
+
+function formatClock(sec: number): string {
+  const clamped = Math.max(0, sec);
+  const m = Math.floor(clamped / 60);
+  const s = clamped % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
 }
 
 const CLASS_BADGE_STYLE: Record<MoveClassification, string> = {
   "Langkah Terbaik": "bg-emerald-50 text-emerald-700 border-emerald-200",
   "Langkah Bagus": "bg-sky-50 text-sky-700 border-sky-200",
-  "Kurang Tepat": "bg-amber-50 text-amber-700 border-amber-200",
-  Kesalahan: "bg-rose-50 text-rose-700 border-rose-200",
-  Blunder: "bg-[#DC6B74] text-white border-[#DC6B74]",
+  "Kurang Tepat": "bg-amber-50 text-amber-800 border-amber-200",
+  Kesalahan: "bg-rose-50 text-rose-800 border-rose-200",
+  Blunder: "bg-[#c04954] text-white border-[#c04954]",
 };
 
 export function PracticeBotView({
   initialDrillId,
   onClearInitial,
+  onAnalyzeGame,
 }: PracticeBotViewProps) {
   const {
     drills,
     activeStudent,
     soundMuted,
+    ttsEnabled,
+    boardTheme,
     completeDrill,
-    consumeAiCoachQuota,
+    recordSparringWin,
+    syncAiQuotaFromServer,
   } = useSsci();
 
   const [mode, setMode] = useState<"drill" | "sparring">("drill");
   const [selectedDrill, setSelectedDrill] = useState<PracticeDrill>(drills[0]);
   const [selectedBot, setSelectedBot] = useState<BotPersona>(BOT_PERSONAS[1]);
+  const [botTierFilter, setBotTierFilter] = useState<"all" | BotTier>("all");
   const [playerColor, setPlayerColor] = useState<Color>("w");
   const [showEvalBar, setShowEvalBar] = useState(true);
+  const [clockPreset, setClockPreset] = useState<ClockPresetId>("none");
+
+  const [whiteClockSec, setWhiteClockSec] = useState(0);
+  const [blackClockSec, setBlackClockSec] = useState(0);
 
   const [fenHistory, setFenHistory] = useState<string[]>([drills[0].fen]);
+  const [sanMoveLog, setSanMoveLog] = useState<string[]>([]);
   const [fen, setFen] = useState<string>(drills[0].fen);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(
     null
   );
   const [evalCp, setEvalCp] = useState<number>(0);
   const [hintArrow, setHintArrow] = useState<BoardArrow | null>(null);
+  const [hintLoading, setHintLoading] = useState(false);
   const [botThinking, setBotThinking] = useState(false);
+  const [analyzingMove, setAnalyzingMove] = useState(false);
+  const [engineBadge, setEngineBadge] = useState("Stockfish WASM");
   const [moveHistory, setMoveHistory] = useState<MoveAnalysis[]>([]);
-  const [latestAnalysis, setLatestAnalysis] = useState<MoveAnalysis | null>(null);
+  const [latestAnalysis, setLatestAnalysis] = useState<MoveAnalysis | null>(
+    null
+  );
   const [gameOverText, setGameOverText] = useState<string | null>(null);
 
   const [aiReply, setAiReply] = useState<AiCoachReply | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
 
-  const startSession = (
-    nextMode: "drill" | "sparring",
-    drill: PracticeDrill,
-    bot: BotPersona,
-    color: Color
-  ) => {
-    const startFen =
-      nextMode === "drill"
-        ? drill.fen
-        : "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-    const startColor =
-      nextMode === "drill" ? (drill.orientation === "white" ? "w" : "b") : color;
+  // Race-condition protection when rapidly switching bots/drills/colors/reset
+  const sessionTokenRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
-    setMode(nextMode);
-    setSelectedDrill(drill);
-    setSelectedBot(bot);
-    setPlayerColor(startColor);
-    setFen(startFen);
-    setFenHistory([startFen]);
-    setLastMove(null);
-    setHintArrow(null);
-    setMoveHistory([]);
-    setLatestAnalysis(null);
-    setGameOverText(null);
-    setAiReply(null);
-    setEvalCp(evaluateBoardStatic(new Chess(startFen)));
-
-    if (nextMode === "sparring" && startColor === "b") {
-      setBotThinking(true);
-      setTimeout(() => {
-        const botMove = pickBotMove(startFen, bot);
-        if (botMove) {
-          const c = new Chess(startFen);
-          c.move(botMove);
-          const nf = c.fen();
-          setFen(nf);
-          setFenHistory([startFen, nf]);
-          setLastMove({ from: botMove.from, to: botMove.to });
-          setEvalCp(evaluateBoardStatic(c));
-          playChessSound("move", soundMuted);
-        }
-        setBotThinking(false);
-      }, 350);
+  const cancelInFlight = useCallback(() => {
+    sessionTokenRef.current += 1;
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
     }
-  };
+    const controller = new AbortController();
+    abortRef.current = controller;
+    return { token: sessionTokenRef.current, signal: controller.signal };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      sessionTokenRef.current += 1;
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const checkEndgame = useCallback(
+    (
+      replayChess: Chess,
+      activeColor: Color,
+      activeMode: "drill" | "sparring",
+      drill: PracticeDrill,
+      bot: BotPersona
+    ): string | null => {
+      if (replayChess.isCheckmate()) {
+        const winnerColor = replayChess.turn() === "w" ? "b" : "w";
+        if (winnerColor === activeColor) {
+          playChessSound("victory", soundMuted);
+          if (activeMode === "drill") {
+            completeDrill(drill.id, drill.xpReward);
+          } else {
+            recordSparringWin(bot.id, 30);
+          }
+          return "SKAKMAT! Kamu Menang!";
+        }
+        return `Skakmat — ${bot.name} menang kali ini. Yuk review bareng Pipo!`;
+      }
+      if (replayChess.isStalemate())
+        return "Seri — Pat (Stalemate / Pasal 5.2.1 FIDE)! Lawan tidak sedang Skak tapi tidak punya langkah legal.";
+      if (replayChess.isInsufficientMaterial())
+        return "Seri — Materi Tidak Cukup (Pasal 5.2.2 FIDE)! Buah yang tersisa tidak mungkin menghasilkan Skakmat.";
+      if (replayChess.isThreefoldRepetition())
+        return "Seri — Pengulangan Posisi 3 Kali (Threefold Repetition FIDE).";
+      if (replayChess.isDraw())
+        return "Permainan berakhir Seri (Remis / Aturan 50 Langkah FIDE).";
+      return null;
+    },
+    [completeDrill, recordSparringWin, soundMuted]
+  );
+
+  const runBotMove = useCallback(
+    (opts: {
+      baseStartFen: string;
+      currentFen: string;
+      currentSans: string[];
+      bot: BotPersona;
+      activeColor: Color;
+      activeMode: "drill" | "sparring";
+      drill: PracticeDrill;
+      token: number;
+      signal: AbortSignal;
+      preset: ClockPresetId;
+    }) => {
+      setBotThinking(true);
+      pickStockfishBotMove(opts.currentFen, opts.bot, opts.signal)
+        .then(({ move: botMove, evalWhiteCp, engineName }) => {
+          if (sessionTokenRef.current !== opts.token || opts.signal.aborted) {
+            return;
+          }
+          setEngineBadge(engineName);
+          if (botMove) {
+            const c2 = new Chess(opts.currentFen);
+            const applied = c2.move(botMove);
+            const nextFen = c2.fen();
+            const nextSans = [...opts.currentSans, applied.san];
+            setFen(nextFen);
+            setFenHistory((prev) => [...prev, nextFen]);
+            setSanMoveLog(nextSans);
+            setLastMove({ from: botMove.from, to: botMove.to });
+            setEvalCp(evalWhiteCp || evaluateBoardStatic(c2));
+
+            // Apply increment to bot clock in sparring
+            const inc = CLOCK_PRESETS[opts.preset].incSec;
+            if (opts.activeMode === "sparring" && inc > 0) {
+              if (opts.activeColor === "w") {
+                setBlackClockSec((s) => s + inc);
+              } else {
+                setWhiteClockSec((s) => s + inc);
+              }
+            }
+
+            playChessSound(
+              c2.inCheck() ? "check" : applied.captured ? "capture" : "move",
+              soundMuted
+            );
+
+            const replay = buildReplayChess(opts.baseStartFen, nextSans);
+            const end2 = checkEndgame(
+              replay,
+              opts.activeColor,
+              opts.activeMode,
+              opts.drill,
+              opts.bot
+            );
+            if (end2) setGameOverText(end2);
+          }
+        })
+        .catch(() => {
+          // Aborted or cancelled when switching session
+        })
+        .finally(() => {
+          if (sessionTokenRef.current === opts.token) {
+            setBotThinking(false);
+          }
+        });
+    },
+    [checkEndgame, soundMuted]
+  );
+
+  const startSession = useCallback(
+    (
+      nextMode: "drill" | "sparring",
+      drill: PracticeDrill,
+      bot: BotPersona,
+      color: Color,
+      nextPreset: ClockPresetId = clockPreset
+    ) => {
+      const { token, signal } = cancelInFlight();
+      const startFen = nextMode === "drill" ? drill.fen : START_FEN;
+      const startColor =
+        nextMode === "drill" ? (drill.orientation === "white" ? "w" : "b") : color;
+      const baseSec =
+        nextMode === "sparring" ? CLOCK_PRESETS[nextPreset].baseSec : 0;
+
+      setMode(nextMode);
+      setSelectedDrill(drill);
+      setSelectedBot(bot);
+      setPlayerColor(startColor);
+      setClockPreset(nextPreset);
+      setWhiteClockSec(baseSec);
+      setBlackClockSec(baseSec);
+      setFen(startFen);
+      setFenHistory([startFen]);
+      setSanMoveLog([]);
+      setLastMove(null);
+      setHintArrow(null);
+      setHintLoading(false);
+      setAnalyzingMove(false);
+      setBotThinking(false);
+      setMoveHistory([]);
+      setLatestAnalysis(null);
+      setGameOverText(null);
+      setAiReply(null);
+      setEvalCp(evaluateBoardStatic(new Chess(startFen)));
+
+      const startTurn = new Chess(startFen).turn();
+      if (startTurn !== startColor) {
+        runBotMove({
+          baseStartFen: startFen,
+          currentFen: startFen,
+          currentSans: [],
+          bot,
+          activeColor: startColor,
+          activeMode: nextMode,
+          drill,
+          token,
+          signal,
+          preset: nextPreset,
+        });
+      }
+    },
+    [cancelInFlight, clockPreset, runBotMove]
+  );
+
+  // Live chess clock tick during sparring with active clock preset
+  const clockActive =
+    mode === "sparring" &&
+    clockPreset !== "none" &&
+    !gameOverText &&
+    sanMoveLog.length > 0;
+
+  useEffect(() => {
+    if (!clockActive) return;
+    const turn = new Chess(fen).turn();
+    const id = setInterval(() => {
+      if (turn === "w") {
+        setWhiteClockSec((s) => {
+          if (s <= 1) {
+            cancelInFlight();
+            setBotThinking(false);
+            if (playerColor === "w") {
+              setGameOverText(
+                `Waktu habis! ${selectedBot.name} menang karena bendera jatuh.`
+              );
+            } else {
+              playChessSound("victory", soundMuted);
+              recordSparringWin(selectedBot.id, 30);
+              setGameOverText(
+                `Waktu ${selectedBot.name} habis! Kamu Menang!`
+              );
+            }
+            return 0;
+          }
+          return s - 1;
+        });
+      } else {
+        setBlackClockSec((s) => {
+          if (s <= 1) {
+            cancelInFlight();
+            setBotThinking(false);
+            if (playerColor === "b") {
+              setGameOverText(
+                `Waktu habis! ${selectedBot.name} menang karena bendera jatuh.`
+              );
+            } else {
+              playChessSound("victory", soundMuted);
+              recordSparringWin(selectedBot.id, 30);
+              setGameOverText(
+                `Waktu ${selectedBot.name} habis! Kamu Menang!`
+              );
+            }
+            return 0;
+          }
+          return s - 1;
+        });
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [
+    clockActive,
+    fen,
+    playerColor,
+    selectedBot.id,
+    selectedBot.name,
+    soundMuted,
+    recordSparringWin,
+    cancelInFlight,
+  ]);
 
   useEffect(() => {
     if (initialDrillId) {
@@ -157,25 +499,39 @@ export function PracticeBotView({
     return "happy";
   }, [latestAnalysis, gameOverText]);
 
-  function checkEndgame(chess: Chess): string | null {
-    if (chess.isCheckmate()) {
-      const winnerColor = chess.turn() === "w" ? "b" : "w";
-      if (winnerColor === playerColor) {
-        playChessSound("victory", soundMuted);
-        if (mode === "drill") {
-          completeDrill(selectedDrill.id, selectedDrill.xpReward);
-        } else {
-          completeDrill(`sparring-${selectedBot.id}`, 30);
-        }
-        return "SKAKMAT! Kamu Menang!";
-      }
-      return `Skakmat — ${selectedBot.name} menang kali ini. Yuk review bareng Pipo!`;
+  const material = useMemo(
+    () => computeMaterialAndCaptures(fenHistory[0] ?? START_FEN, fen),
+    [fenHistory, fen]
+  );
+
+  // Pair full SAN move log into 2-column notation (Putih & Hitam)
+  const movePairs = useMemo(() => {
+    const startFen = fenHistory[0] ?? START_FEN;
+    const parts = startFen.split(" ");
+    const startsBlack = parts[1] === "b";
+    const startMoveNum = Math.max(1, Number(parts[5]) || 1);
+
+    const rows: Array<{ moveNum: number; white: string; black: string }> = [];
+    let idx = 0;
+    let moveNum = startMoveNum;
+
+    if (startsBlack && sanMoveLog.length > 0) {
+      rows.push({ moveNum, white: "…", black: sanMoveLog[0] });
+      idx = 1;
+      moveNum += 1;
     }
-    if (chess.isStalemate())
-      return "Seri (Stalemate / Pat)! Hati-hati menyisakan langkah legal untuk Raja lawan.";
-    if (chess.isDraw()) return "Permainan berakhir Seri (Remis).";
-    return null;
-  }
+
+    while (idx < sanMoveLog.length) {
+      rows.push({
+        moveNum,
+        white: sanMoveLog[idx] ?? "",
+        black: sanMoveLog[idx + 1] ?? "",
+      });
+      idx += 2;
+      moveNum += 1;
+    }
+    return rows;
+  }, [fenHistory, sanMoveLog]);
 
   function handleStudentMove(from: string, to: string, promotion?: PieceSymbol) {
     if (botThinking || gameOverText) return false;
@@ -186,94 +542,180 @@ export function PracticeBotView({
     const move = chess.move({ from, to, promotion });
     if (!move) return false;
 
+    const startFen = fenHistory[0] ?? START_FEN;
     const fenBefore = fen;
     const fenAfter = chess.fen();
+    const nextSans = [...sanMoveLog, move.san];
+    const token = sessionTokenRef.current;
+    const signal = abortRef.current?.signal ?? new AbortController().signal;
+    const analysisIndex = moveHistory.length;
 
-    const analysis = analyzeStudentMove(fenBefore, uci, playerColor);
-    setLatestAnalysis(analysis);
-    setMoveHistory((prev) => [...prev, analysis]);
     setAiReply(null);
     setHintArrow(null);
-
     setFen(fenAfter);
     setFenHistory((prev) => [...prev, fenAfter]);
+    setSanMoveLog(nextSans);
     setLastMove({ from, to });
-    setEvalCp(analysis.evalAfterCp);
+
+    // Apply clock increment to player
+    const inc = CLOCK_PRESETS[clockPreset].incSec;
+    if (mode === "sparring" && inc > 0) {
+      if (playerColor === "w") setWhiteClockSec((s) => s + inc);
+      else setBlackClockSec((s) => s + inc);
+    }
+
+    // Optimistic placeholder while Stockfish analyzes student move
+    const staticCp = evaluateBoardStatic(chess);
+    setEvalCp(staticCp);
+    setAnalyzingMove(true);
+
+    analyzeStudentMoveWithStockfish(fenBefore, uci, playerColor, 10, signal)
+      .then((analysis) => {
+        if (sessionTokenRef.current !== token || signal.aborted) return;
+        setLatestAnalysis(analysis);
+        setMoveHistory((prev) => {
+          const copy = [...prev];
+          if (analysisIndex < copy.length) {
+            copy[analysisIndex] = analysis;
+          } else {
+            copy.push(analysis);
+          }
+          return copy;
+        });
+        setEvalCp(analysis.evalAfterCp);
+      })
+      .catch(() => {
+        // cancelled
+      })
+      .finally(() => {
+        if (sessionTokenRef.current === token) {
+          setAnalyzingMove(false);
+        }
+      });
 
     playChessSound(
       chess.inCheck() ? "check" : move.captured ? "capture" : "move",
       soundMuted
     );
 
-    const endStatus = checkEndgame(chess);
+    const replay = buildReplayChess(startFen, nextSans);
+    const endStatus = checkEndgame(
+      replay,
+      playerColor,
+      mode,
+      selectedDrill,
+      selectedBot
+    );
     if (endStatus) {
       setGameOverText(endStatus);
       return true;
     }
 
-    setBotThinking(true);
-    setTimeout(() => {
-      const botMove = pickBotMove(fenAfter, selectedBot);
-      if (botMove) {
-        const c2 = new Chess(fenAfter);
-        const applied = c2.move(botMove);
-        const nextFen = c2.fen();
-        setFen(nextFen);
-        setFenHistory((prev) => [...prev, nextFen]);
-        setLastMove({ from: botMove.from, to: botMove.to });
-        setEvalCp(evaluateBoardStatic(c2));
-        playChessSound(
-          c2.inCheck() ? "check" : applied.captured ? "capture" : "move",
-          soundMuted
-        );
-        const end2 = checkEndgame(c2);
-        if (end2) setGameOverText(end2);
-      }
-      setBotThinking(false);
-    }, 380);
+    runBotMove({
+      baseStartFen: startFen,
+      currentFen: fenAfter,
+      currentSans: nextSans,
+      bot: selectedBot,
+      activeColor: playerColor,
+      activeMode: mode,
+      drill: selectedDrill,
+      token,
+      signal,
+      preset: clockPreset,
+    });
 
     return true;
   }
 
   function handleUndo() {
-    if (botThinking || fenHistory.length < 2) return;
-    const popCount = fenHistory.length >= 3 && !gameOverText ? 2 : 1;
-    const nextHist = fenHistory.slice(0, Math.max(1, fenHistory.length - popCount));
+    if (fenHistory.length < 2) return;
+    const { token, signal } = cancelInFlight();
+    setBotThinking(false);
+    setAnalyzingMove(false);
+
+    const startFen = fenHistory[0] ?? START_FEN;
+    const currentTurn = new Chess(fen).turn();
+    // If it's currently player's turn and at least 2 plies exist, pop bot + player move; else pop 1 ply
+    const popCount =
+      fenHistory.length >= 3 && currentTurn === playerColor ? 2 : 1;
+
+    const nextHist = fenHistory.slice(
+      0,
+      Math.max(1, fenHistory.length - popCount)
+    );
+    const nextSans = sanMoveLog.slice(
+      0,
+      Math.max(0, sanMoveLog.length - popCount)
+    );
     const prevFen = nextHist[nextHist.length - 1];
+
+    // Count how many player moves remain in nextSans
+    const startTurn = new Chess(startFen).turn();
+    let remainingPlayerMoves = 0;
+    for (let i = 0; i < nextSans.length; i++) {
+      const mover: Color =
+        i % 2 === 0 ? startTurn : startTurn === "w" ? "b" : "w";
+      if (mover === playerColor) remainingPlayerMoves++;
+    }
+    const nextMoveHistory = moveHistory.slice(0, remainingPlayerMoves);
+
     setFenHistory(nextHist);
+    setSanMoveLog(nextSans);
+    setMoveHistory(nextMoveHistory);
+    setLatestAnalysis(nextMoveHistory[nextMoveHistory.length - 1] ?? null);
     setFen(prevFen);
     setLastMove(null);
     setGameOverText(null);
     setHintArrow(null);
+    setAiReply(null);
     setEvalCp(evaluateBoardStatic(new Chess(prevFen)));
+
+    // If undo leaves opponent to move (e.g., player plays Black and undid back to move 1), trigger bot!
+    const prevTurn = new Chess(prevFen).turn();
+    if (prevTurn !== playerColor) {
+      runBotMove({
+        baseStartFen: startFen,
+        currentFen: prevFen,
+        currentSans: nextSans,
+        bot: selectedBot,
+        activeColor: playerColor,
+        activeMode: mode,
+        drill: selectedDrill,
+        token,
+        signal,
+        preset: clockPreset,
+      });
+    }
   }
 
-  function handleHint() {
-    if (botThinking || gameOverText) return;
-    const res = findBestMove(fen, 2);
-    if (res.bestMove) {
-      setHintArrow({
-        from: res.bestMove.from,
-        to: res.bestMove.to,
-        color: "green",
-      });
+  async function handleHint() {
+    if (botThinking || gameOverText || hintLoading) return;
+    const token = sessionTokenRef.current;
+    const signal = abortRef.current?.signal;
+    setHintLoading(true);
+    try {
+      const res = await evaluateWithStockfish(fen, 12, { signal });
+      if (sessionTokenRef.current !== token) return;
+      setEngineBadge(res.engineName);
+      if (res.bestMoveUci && res.bestMoveUci.length >= 4) {
+        setHintArrow({
+          from: res.bestMoveUci.slice(0, 2),
+          to: res.bestMoveUci.slice(2, 4),
+          color: "green",
+        });
+        setEvalCp(res.evalWhiteCp);
+      }
+    } catch {
+      // cancelled
+    } finally {
+      if (sessionTokenRef.current === token) {
+        setHintLoading(false);
+      }
     }
   }
 
   async function askAiCoach(askMode: "move" | "summary") {
     if (aiLoading) return;
-    const ok = consumeAiCoachQuota();
-    if (!ok) {
-      setAiReply({
-        headline: "Kuota AI Coach Hari Ini Sudah Habis",
-        explanation:
-          "Kamu sudah menggunakan seluruh kuota penjelasan Coach Pipo hari ini (8/8). Kuota akan diisi ulang besok!",
-        tip: "Kamu tetap bisa menggunakan Eval Bar dan tombol Hint secara gratis tanpa batas.",
-        provider: "quota-limit",
-      });
-      return;
-    }
-
     setAiLoading(true);
     try {
       const res = await fetch("/api/ai-coach", {
@@ -288,11 +730,25 @@ export function PracticeBotView({
         }),
       });
       const data = (await res.json()) as AiCoachReply;
+      if (data.quota) {
+        syncAiQuotaFromServer(data.quota.used, data.quota.limit);
+      }
+      if (res.status === 429) {
+        const lim = data.quota?.limit ?? activeStudent.aiCoachDailyLimit;
+        setAiReply({
+          headline: "Kuota AI Coach Hari Ini Sudah Habis",
+          explanation: `Kamu sudah menggunakan seluruh kuota penjelasan Coach Pipo hari ini (${lim}/${lim}). Kuota akan terisi ulang otomatis besok (WIB)!`,
+          tip: "Kamu tetap bisa memakai Eval Bar, Hint Terbaik Stockfish, dan analisis partai gratis tanpa batas.",
+          provider: "quota-limit",
+        });
+        return;
+      }
       setAiReply(data);
     } catch {
       setAiReply({
         headline: "Koneksi Coach Pipo Terganggu",
-        explanation: "Coba klik sekali lagi untuk mendapatkan penjelasan taktik.",
+        explanation:
+          "Coba klik sekali lagi untuk mendapatkan penjelasan taktik.",
         tip: "Sementara itu, perhatikan langkah terbaik dari tombol Hint.",
         provider: "fallback",
       });
@@ -306,6 +762,25 @@ export function PracticeBotView({
     activeStudent.aiCoachDailyLimit - activeStudent.aiCoachQuotaUsedToday
   );
 
+  const opponentCaptures =
+    playerColor === "w" ? material.capturedByBlack : material.capturedByWhite;
+  const playerCaptures =
+    playerColor === "w" ? material.capturedByWhite : material.capturedByBlack;
+  const oppAdvantage =
+    playerColor === "w" ? -material.whiteDiff : material.whiteDiff;
+  const playerAdvantage =
+    playerColor === "w" ? material.whiteDiff : -material.whiteDiff;
+
+  const opponentClock = playerColor === "w" ? blackClockSec : whiteClockSec;
+  const playerClock = playerColor === "w" ? whiteClockSec : blackClockSec;
+  const currentTurn = useMemo(() => {
+    try {
+      return new Chess(fen).turn();
+    } catch {
+      return "w" as Color;
+    }
+  }, [fen]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 border-b border-[#e4dfd8] pb-5 md:flex-row md:items-end md:justify-between">
@@ -314,14 +789,16 @@ export function PracticeBotView({
             Sparring Bot &amp; Coach Pipo
           </h1>
           <p className="mt-1 text-sm text-[#525b6c]">
-            Latih posisi drill atau sparring melawan lima karakter bot SSCI lengkap dengan Eval Bar dan evaluasi langkah.
+            Latih posisi drill atau sparring melawan {BOT_PERSONAS.length} karakter GM &amp; Streamer ({engineBadge}) dari Pipo Junior 400 hingga GM Magnus Carlsen 2882.
           </p>
         </div>
 
         <div className="flex rounded-md border border-[#cfc8be] bg-white p-0.5">
           <button
             type="button"
-            onClick={() => startSession("drill", selectedDrill, selectedBot, "w")}
+            onClick={() =>
+              startSession("drill", selectedDrill, selectedBot, "w")
+            }
             className={`inline-flex items-center gap-1.5 rounded px-3.5 py-2 text-xs font-semibold transition-colors ${
               mode === "drill"
                 ? "bg-[#c04954] text-white"
@@ -333,7 +810,9 @@ export function PracticeBotView({
           </button>
           <button
             type="button"
-            onClick={() => startSession("sparring", selectedDrill, selectedBot, playerColor)}
+            onClick={() =>
+              startSession("sparring", selectedDrill, selectedBot, playerColor)
+            }
             className={`inline-flex items-center gap-1.5 rounded px-3.5 py-2 text-xs font-semibold transition-colors ${
               mode === "sparring"
                 ? "bg-[#c04954] text-white"
@@ -367,8 +846,8 @@ export function PracticeBotView({
             >
               <span className="block font-semibold">{d.title}</span>
               <span
-                className={`text-[11px] tabular-nums ${
-                  selectedDrill.id === d.id ? "text-white/85" : "text-[#667085]"
+                className={`text-xs tabular-nums ${
+                  selectedDrill.id === d.id ? "text-white/90" : "text-[#667085]"
                 }`}
               >
                 {d.category} · +{d.xpReward} XP
@@ -377,77 +856,200 @@ export function PracticeBotView({
           ))}
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          {BOT_PERSONAS.map((b) => (
-            <button
-              key={b.id}
-              type="button"
-              onClick={() => startSession("sparring", selectedDrill, b, playerColor)}
-              className={`rounded-md border px-3.5 py-2 text-left text-xs transition-colors ${
-                selectedBot.id === b.id
-                  ? "border-[#c04954] bg-[#c04954] text-white"
-                  : "border-[#cfc8be] bg-white text-[#161b26] hover:bg-[#f1ede8]"
-              }`}
-            >
-              <span className="block font-semibold tabular-nums">
-                {b.name} ({b.elo})
-              </span>
-              <span
-                className={`text-[11px] ${
-                  selectedBot.id === b.id ? "text-white/85" : "text-[#667085]"
+        <div className="space-y-3">
+          {/* Tier Filter Pills */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: "all", label: `Semua Lawan (${BOT_PERSONAS.length})` },
+                { id: "streamer", label: "Pemula & Streamer (400–1500)" },
+                { id: "master", label: "Master & Kreator (1850–2420)" },
+                { id: "supergm", label: "Super GM (2800–2882)" },
+              ] as const
+            ).map((tf) => (
+              <button
+                key={tf.id}
+                type="button"
+                onClick={() => setBotTierFilter(tf.id)}
+                className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  botTierFilter === tf.id
+                    ? "border-[#161b26] bg-[#161b26] text-white"
+                    : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8]"
                 }`}
               >
-                {b.levelLabel}
-              </span>
+                {tf.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Character Card Gallery */}
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {BOT_PERSONAS.filter(
+              (b) => botTierFilter === "all" || b.tier === botTierFilter
+            ).map((b) => {
+              const active = selectedBot.id === b.id;
+              const wins = activeStudent.sparringWins?.[b.id] ?? 0;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() =>
+                    startSession("sparring", selectedDrill, b, playerColor)
+                  }
+                  className={`flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
+                    active
+                      ? "border-[#c04954] bg-[#fdf2f3]"
+                      : "border-[#e4dfd8] bg-white hover:border-[#c04954]/60 hover:bg-[#faf8f5]"
+                  }`}
+                >
+                  <BotAvatar
+                    avatarKey={b.avatarKey}
+                    accentColor={b.accentColor}
+                    size={42}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="truncate text-xs font-extrabold text-[#161b26]">
+                        {b.name}
+                      </p>
+                    </div>
+                    <p className="text-xs font-bold text-[#a4343f] tabular-nums">
+                      {b.titleBadge} · {b.elo}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-[#667085]">
+                      {b.playStyle}
+                    </p>
+                    {wins > 0 && (
+                      <span className="mt-1 inline-block rounded-full border border-[#bfe6d2] bg-[#edf8f2] px-2 py-0.5 text-xs font-bold text-[#176644] tabular-nums">
+                        Menang {wins}x
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-md border border-[#e4dfd8] bg-white px-2.5 py-1.5 text-xs">
+              <Clock className="h-3.5 w-3.5 text-[#525b6c]" />
+              <span className="font-semibold text-[#525b6c]">Jam Catur:</span>
+              {(Object.keys(CLOCK_PRESETS) as ClockPresetId[]).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    startSession(
+                      "sparring",
+                      selectedDrill,
+                      selectedBot,
+                      playerColor,
+                      id
+                    )
+                  }
+                  className={`rounded px-2 py-0.5 text-xs font-semibold transition-colors ${
+                    clockPreset === id
+                      ? "bg-[#161b26] text-white"
+                      : "text-[#525b6c] hover:bg-[#f1ede8]"
+                  }`}
+                >
+                  {CLOCK_PRESETS[id].label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                startSession(
+                  "sparring",
+                  selectedDrill,
+                  selectedBot,
+                  playerColor === "w" ? "b" : "w"
+                )
+              }
+              className="ml-auto rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+            >
+              Main sebagai: {playerColor === "w" ? "Putih" : "Hitam"} (Tukar)
             </button>
-          ))}
-          <button
-            type="button"
-            onClick={() =>
-              startSession(
-                "sparring",
-                selectedDrill,
-                selectedBot,
-                playerColor === "w" ? "b" : "w"
-              )
-            }
-            className="ml-auto rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
-          >
-            Main sebagai: {playerColor === "w" ? "Putih" : "Hitam"} (Tukar)
-          </button>
+          </div>
         </div>
       )}
 
       {/* Workspace */}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(300px,510px)_1fr]">
-        <div className="space-y-3">
-          {/* Opponent Bar */}
-          <div className="flex items-center justify-between rounded-xl border border-[#e4dfd8] bg-white px-4 py-3">
-            <div>
-              <p className="text-sm font-bold leading-tight text-[#161b26]">
-                {selectedBot.name}{" "}
-                <span className="ml-1 font-mono text-xs font-semibold text-[#a4343f] tabular-nums">
-                  ELO {selectedBot.elo}
-                </span>
-              </p>
-              <p className="mt-0.5 text-xs text-[#667085]">
-                {botThinking ? "Sedang berpikir..." : selectedBot.tagline}
-              </p>
-            </div>
-            <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#525b6c]">
-              <input
-                type="checkbox"
-                checked={showEvalBar}
-                onChange={(e) => setShowEvalBar(e.target.checked)}
-                className="accent-[#c04954]"
+        <div className="space-y-2.5">
+          {/* Opponent Bar + Avatar + Captures + Clock */}
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e4dfd8] bg-white px-4 py-2.5">
+            <div className="flex min-w-0 items-center gap-3">
+              <BotAvatar
+                avatarKey={selectedBot.avatarKey}
+                accentColor={selectedBot.accentColor}
+                size={42}
               />
-              Eval Bar
-            </label>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold leading-tight text-[#161b26]">
+                  {selectedBot.name}{" "}
+                  <span className="ml-1 font-mono text-xs font-semibold text-[#a4343f] tabular-nums">
+                    {selectedBot.titleBadge} · ELO {selectedBot.elo}
+                  </span>
+                </p>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[#667085]">
+                  <span>
+                    {botThinking ? "Sedang menghitung langkah..." : selectedBot.tagline}
+                  </span>
+                  {opponentCaptures.length > 0 && (
+                    <span className="font-mono text-sm leading-none text-[#161b26]">
+                      {opponentCaptures
+                        .map((p) =>
+                          playerColor === "w"
+                            ? PIECE_GLYPH_WHITE[p]
+                            : PIECE_GLYPH_BLACK[p]
+                        )
+                        .join("")}
+                    </span>
+                  )}
+                  {oppAdvantage > 0 && (
+                    <span className="rounded bg-[#f1ede8] px-1.5 py-0.5 font-mono text-xs font-bold text-[#161b26] tabular-nums">
+                      +{oppAdvantage}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-3">
+              {mode === "sparring" && clockPreset !== "none" && (
+                <span
+                  className={`rounded-md border px-2.5 py-1 font-mono text-sm font-extrabold tabular-nums ${
+                    currentTurn !== playerColor && !gameOverText
+                      ? "border-[#161b26] bg-[#161b26] text-white"
+                      : "border-[#e4dfd8] bg-[#faf8f5] text-[#525b6c]"
+                  }`}
+                >
+                  {formatClock(opponentClock)}
+                </span>
+              )}
+              <label
+                htmlFor="bot-eval-bar-toggle"
+                className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#525b6c]"
+              >
+                <input
+                  id="bot-eval-bar-toggle"
+                  type="checkbox"
+                  checked={showEvalBar}
+                  onChange={(e) => setShowEvalBar(e.target.checked)}
+                  className="accent-[#c04954]"
+                />
+                Eval Bar
+              </label>
+            </div>
           </div>
 
           <ChessBoard
             fen={fen}
             orientation={playerColor === "w" ? "white" : "black"}
+            boardTheme={boardTheme}
             interactive={!botThinking && !gameOverText}
             allowedColor={playerColor}
             arrows={hintArrow ? [hintArrow] : []}
@@ -458,21 +1060,63 @@ export function PracticeBotView({
             sizeClass="w-full max-w-[510px]"
           />
 
+          {/* Player Bar + Captures + Clock */}
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e4dfd8] bg-white px-4 py-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-[#161b26]">
+                {activeStudent.name} ({playerColor === "w" ? "Putih" : "Hitam"})
+              </span>
+              {playerCaptures.length > 0 && (
+                <span className="font-mono text-sm leading-none text-[#161b26]">
+                  {playerCaptures
+                    .map((p) =>
+                      playerColor === "w"
+                        ? PIECE_GLYPH_BLACK[p]
+                        : PIECE_GLYPH_WHITE[p]
+                    )
+                    .join("")}
+                </span>
+              )}
+              {playerAdvantage > 0 && (
+                <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-xs font-bold text-emerald-800 tabular-nums">
+                  +{playerAdvantage}
+                </span>
+              )}
+            </div>
+            {mode === "sparring" && clockPreset !== "none" && (
+              <span
+                className={`rounded-md border px-2.5 py-1 font-mono text-sm font-extrabold tabular-nums ${
+                  currentTurn === playerColor && !gameOverText
+                    ? playerClock <= 30
+                      ? "border-[#c04954] bg-[#c04954] text-white"
+                      : "border-[#161b26] bg-[#161b26] text-white"
+                    : "border-[#e4dfd8] bg-[#faf8f5] text-[#525b6c]"
+                }`}
+              >
+                {formatClock(playerClock)}
+              </span>
+            )}
+          </div>
+
           {/* Board Action Bar */}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleHint}
-              disabled={botThinking || Boolean(gameOverText)}
+              disabled={botThinking || hintLoading || Boolean(gameOverText)}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#c04954] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44] disabled:opacity-50"
             >
-              <Lightbulb className="h-4 w-4" />
-              Hint Terbaik
+              {hintLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Lightbulb className="h-4 w-4" />
+              )}
+              {hintLoading ? "Menghitung..." : "Hint Terbaik"}
             </button>
             <button
               type="button"
               onClick={handleUndo}
-              disabled={botThinking || fenHistory.length < 2}
+              disabled={fenHistory.length < 2}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8] disabled:opacity-40"
             >
               <Undo2 className="h-4 w-4" />
@@ -488,12 +1132,14 @@ export function PracticeBotView({
               <RotateCcw className="h-4 w-4" />
               Ulangi
             </button>
-            {!gameOverText && moveHistory.length >= 2 && (
+            {!gameOverText && sanMoveLog.length >= 2 && (
               <button
                 type="button"
-                onClick={() =>
-                  setGameOverText("Latihan diakhiri lebih awal untuk evaluasi.")
-                }
+                onClick={() => {
+                  cancelInFlight();
+                  setBotThinking(false);
+                  setGameOverText("Latihan diakhiri lebih awal untuk evaluasi.");
+                }}
                 className="ml-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3.5 py-2 text-xs font-semibold text-[#a4343f] transition-colors hover:bg-[#f9e1e4]"
               >
                 <Flag className="h-3.5 w-3.5" />
@@ -503,7 +1149,7 @@ export function PracticeBotView({
           </div>
         </div>
 
-        {/* Right Column: Goal + Live Move Evaluation + AI Coach Pipo */}
+        {/* Right Column: Goal + Live Move Evaluation + AI Coach Pipo + 2-Col Notation */}
         <div className="space-y-4">
           {mode === "drill" && (
             <div className="rounded-xl border border-[#f3cfd3] bg-[#fdf2f3] p-4">
@@ -524,17 +1170,49 @@ export function PracticeBotView({
               <p className="font-display text-lg font-bold text-[#161b26]">
                 {gameOverText}
               </p>
-              <button
-                type="button"
-                onClick={() => askAiCoach("summary")}
-                disabled={aiLoading}
-                className="mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#c04954] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44]"
-              >
-                <MessageSquare className="h-4 w-4" />
-                {aiLoading
-                  ? "Coach Pipo sedang menulis evaluasi..."
-                  : "Minta Ringkasan Evaluasi Coach Pipo"}
-              </button>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {onAnalyzeGame && sanMoveLog.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const startFen = fenHistory[0] ?? START_FEN;
+                      const pgnChess = buildReplayChess(startFen, sanMoveLog);
+                      if (startFen !== START_FEN) {
+                        pgnChess.setHeader("SetUp", "1");
+                        pgnChess.setHeader("FEN", startFen);
+                      }
+                      onAnalyzeGame({
+                        pgn: pgnChess.pgn(),
+                        opponentName: `${selectedBot.name} (ELO ${selectedBot.elo})`,
+                        botLevel: selectedBot.elo,
+                        playerColor: playerColor === "w" ? "white" : "black",
+                        result: gameOverText.includes("Menang")
+                          ? "win"
+                          : gameOverText.includes("Seri")
+                          ? "draw"
+                          : "loss",
+                        source: "bot",
+                        autoStart: true,
+                      });
+                    }}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#161b26] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#2a3245]"
+                  >
+                    <BarChart3 className="h-4 w-4 text-[#fbbf24]" />
+                    Analisis Partaiku Sekarang (Stockfish + Retry Blunder)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => askAiCoach("summary")}
+                  disabled={aiLoading}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#c04954] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44] disabled:opacity-60"
+                >
+                  <MessageSquare className="h-4 w-4" />
+                  {aiLoading
+                    ? "Coach Pipo sedang menulis evaluasi..."
+                    : "Ringkasan Cepat Coach Pipo"}
+                </button>
+              </div>
             </div>
           )}
 
@@ -552,6 +1230,13 @@ export function PracticeBotView({
             <div className="mt-4 flex items-start gap-3.5">
               <PipoMascot mood={pipoMood} size={58} className="shrink-0" />
               <div className="flex-1">
+                {analyzingMove && (
+                  <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#525b6c]">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#c04954]" />
+                    Stockfish sedang mengevaluasi langkahmu...
+                  </p>
+                )}
+
                 {latestAnalysis && (
                   <div className="mb-2.5 flex flex-wrap items-center gap-2">
                     <span
@@ -574,9 +1259,25 @@ export function PracticeBotView({
 
                 {aiReply ? (
                   <div className="space-y-2">
-                    <h3 className="font-display text-base font-bold text-[#161b26]">
-                      {aiReply.headline}
-                    </h3>
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-display text-base font-bold text-[#161b26]">
+                        {aiReply.headline}
+                      </h3>
+                      <button
+                        type="button"
+                        disabled={!ttsEnabled}
+                        onClick={() =>
+                          speakIndonesian(
+                            `${aiReply.headline}. ${aiReply.explanation}. ${aiReply.tip}`,
+                            { muted: soundMuted }
+                          )
+                        }
+                        className="inline-flex shrink-0 items-center gap-1 rounded border border-[#d8d2c9] bg-white px-2 py-1 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8] disabled:opacity-50"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                        Bacakan
+                      </button>
+                    </div>
                     <p className="text-sm leading-relaxed text-[#525b6c]">
                       {aiReply.explanation}
                     </p>
@@ -586,8 +1287,8 @@ export function PracticeBotView({
                     <p className="text-xs text-[#667085]">
                       Sumber:{" "}
                       {aiReply.provider === "gemini-2.5-flash"
-                        ? "Gemini 2.5 Flash + Engine SSCI"
-                        : "Mesin Analisis Taktik SSCI"}
+                        ? "Gemini 2.5 Flash + Stockfish WASM"
+                        : "Mesin Analisis Taktik Stockfish SSCI"}
                     </p>
                   </div>
                 ) : latestAnalysis ? (
@@ -598,7 +1299,7 @@ export function PracticeBotView({
                     <button
                       type="button"
                       onClick={() => askAiCoach("move")}
-                      disabled={aiLoading}
+                      disabled={aiLoading || analyzingMove}
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#c04954] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44] disabled:opacity-60"
                     >
                       <MessageSquare className="h-3.5 w-3.5" />
@@ -609,34 +1310,70 @@ export function PracticeBotView({
                   </div>
                 ) : (
                   <p className="text-sm leading-relaxed text-[#525b6c]">
-                    {selectedBot.greeting} Lakukan langkah pertamamu di papan — setiap langkah langsung dievaluasi mesin dan bisa ditanyakan ke Pipo.
+                    {selectedBot.greeting} Lakukan langkah pertamamu di papan — setiap langkah langsung dievaluasi Stockfish WASM dan bisa ditanyakan ke Pipo.
                   </p>
                 )}
               </div>
             </div>
           </div>
 
-          {/* Move Analysis Log */}
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-            <h3 className="text-sm font-bold text-[#161b26]">
-              Riwayat evaluasi langkah ({moveHistory.length})
-            </h3>
-            {moveHistory.length === 0 ? (
-              <p className="mt-2 text-xs text-[#667085]">
-                Belum ada langkah. Mulai gerakkan buah caturmu di papan.
-              </p>
-            ) : (
-              <div className="mt-3 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto font-mono">
-                {moveHistory.map((m, idx) => (
-                  <span
-                    key={`${m.moveUci}-${idx}`}
-                    className={`rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums ${
-                      CLASS_BADGE_STYLE[m.classification]
-                    }`}
-                  >
-                    {idx + 1}. {m.moveSan} ({m.classification})
-                  </span>
-                ))}
+          {/* 2-Column FIDE Move Sheet + Evaluation Chips */}
+          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5 space-y-4">
+            <div>
+              <h3 className="text-sm font-bold text-[#161b26]">
+                Notasi Partai (Putih &amp; Hitam · {sanMoveLog.length} ply)
+              </h3>
+              {movePairs.length === 0 ? (
+                <p className="mt-2 text-xs text-[#667085]">
+                  Belum ada langkah. Mulai gerakkan buah caturmu di papan.
+                </p>
+              ) : (
+                <div className="mt-2.5 max-h-40 overflow-y-auto rounded-lg border border-[#eee9e2] bg-[#faf8f5]">
+                  <table className="w-full font-mono text-xs tabular-nums">
+                    <thead>
+                      <tr className="border-b border-[#e4dfd8] text-left text-[#667085]">
+                        <th className="w-12 px-3 py-1.5 font-semibold">#</th>
+                        <th className="px-3 py-1.5 font-semibold">Putih</th>
+                        <th className="px-3 py-1.5 font-semibold">Hitam</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#eee9e2]">
+                      {movePairs.map((row) => (
+                        <tr key={row.moveNum}>
+                          <td className="px-3 py-1 text-[#667085]">
+                            {row.moveNum}.
+                          </td>
+                          <td className="px-3 py-1 font-semibold text-[#161b26]">
+                            {row.white}
+                          </td>
+                          <td className="px-3 py-1 font-semibold text-[#161b26]">
+                            {row.black}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {moveHistory.length > 0 && (
+              <div className="border-t border-[#eee9e2] pt-3">
+                <h4 className="text-xs font-bold text-[#525b6c]">
+                  Ringkasan evaluasi langkahmu ({moveHistory.length})
+                </h4>
+                <div className="mt-2 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto font-mono">
+                  {moveHistory.map((m, idx) => (
+                    <span
+                      key={`${m.moveUci}-${idx}`}
+                      className={`rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                        CLASS_BADGE_STYLE[m.classification]
+                      }`}
+                    >
+                      {idx + 1}. {m.moveSan} ({m.classification})
+                    </span>
+                  ))}
+                </div>
               </div>
             )}
           </div>

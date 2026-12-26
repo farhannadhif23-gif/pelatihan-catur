@@ -1,16 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { SsciProvider } from "@/lib/store";
+import { Figtree } from "next/font/google";
 import "./globals.css";
+
+const figtree = Figtree({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800", "900"],
+  variable: "--font-figtree",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "SSCI Learn — Sekolah Satya Catur Indonesia",
   description:
-    "Platform pembelajaran catur digital interaktif untuk materi, taktik, sparring bot, tugas, badge pencapaian, dan monitoring perkembangan siswa SSCI.",
+    "Platform pembelajaran catur digital interaktif untuk materi, taktik, sparring AI Stockfish 6 level, analisis partai PGN, latihan ulang SRS, visi papan, dan monitoring kelas SSCI.",
   manifest: "/manifest.json",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f7f5f2",
+  themeColor: "#c04954",
 };
 
 export default function RootLayout({
@@ -19,16 +26,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id">
-      <head>
-        <link rel="preconnect" href="https://fonts.bunny.net" />
-        <link
-          href="https://fonts.bunny.net/css?family=figtree:400,500,600,700,800,900&display=swap"
-          rel="stylesheet"
-        />
-      </head>
-      <body className="min-h-screen bg-[#f7f5f2] text-[#161b26] antialiased">
-        <SsciProvider>{children}</SsciProvider>
+    <html lang="id" className={figtree.variable}>
+      <body className="min-h-screen bg-[#f7f5f2] font-sans text-[#161b26] antialiased">
+        {children}
       </body>
     </html>
   );

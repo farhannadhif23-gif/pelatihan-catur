@@ -3,12 +3,21 @@ import {
   authenticateUser,
   checkLoginRateLimit,
   clearFailedLogins,
+  isHttpsRequest,
+  isSameOriginRequest,
+  MAX_PASSWORD_LENGTH,
   recordFailedLogin,
   SESSION_COOKIE_NAME,
   signSessionToken,
 } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json(
+      { error: "Permintaan lintas situs (CSRF) ditolak." },
+      { status: 403 }
+    );
+  }
   try {
     const body = (await req.json()) as {
       username?: string;
@@ -26,13 +35,34 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+    if (username.length > 100 || password.length > MAX_PASSWORD_LENGTH) {
+      return NextResponse.json(
+        { error: "Panjang username atau password melebihi batas yang diizinkan." },
+        { status: 400 }
+      );
+    }
 
-    const rateKey = username;
-    const rate = checkLoginRateLimit(rateKey);
-    if (!rate.allowed) {
+    const rawIp =
+      req.headers.get("cf-connecting-ip")?.trim() ||
+      req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+      req.headers.get("x-real-ip")?.trim() ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      "local";
+    // Dual rate limiting:
+    // 1) IP + username (5 attempts / 5 min)
+    // 2) Account-wide cap (15 attempts / 10 min) so rotating X-Forwarded-For cannot bypass brute-force protection
+    const rateKey = `${rawIp}:${username}`;
+    const accountRateKey = `acct:${username}`;
+    const ACCOUNT_MAX_ATTEMPTS = 15;
+    const ACCOUNT_LOCK_WINDOW_MS = 10 * 60 * 1000;
+
+    const ipRate = checkLoginRateLimit(rateKey);
+    const acctRate = checkLoginRateLimit(accountRateKey, ACCOUNT_MAX_ATTEMPTS);
+    if (!ipRate.allowed || !acctRate.allowed) {
+      const retryAfterSec = Math.max(ipRate.retryAfterSec, acctRate.retryAfterSec);
       return NextResponse.json(
         {
-          error: `Terlalu banyak percobaan gagal. Coba lagi dalam ${rate.retryAfterSec} detik.`,
+          error: `Terlalu banyak percobaan gagal. Coba lagi dalam ${retryAfterSec} detik.`,
         },
         { status: 429 }
       );
@@ -50,24 +80,29 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const remaining = recordFailedLogin(rateKey);
+      const remainingIp = recordFailedLogin(rateKey);
+      const remainingAcct = recordFailedLogin(
+        accountRateKey,
+        ACCOUNT_MAX_ATTEMPTS,
+        ACCOUNT_LOCK_WINDOW_MS
+      );
+      const remaining = Math.min(remainingIp, remainingAcct);
       return NextResponse.json(
         {
           error:
             remaining > 0
               ? `Username atau password salah. Sisa percobaan: ${remaining}x.`
-              : "Akun dikunci sementara selama 5 menit karena terlalu banyak percobaan gagal.",
+              : "Akun dikunci sementara karena terlalu banyak percobaan gagal.",
         },
         { status: 401 }
       );
     }
 
     clearFailedLogins(rateKey);
+    clearFailedLogins(accountRateKey);
     const { token, maxAge } = signSessionToken(authResult.user, rememberMe);
 
-    const isHttps =
-      req.nextUrl.protocol === "https:" ||
-      req.headers.get("x-forwarded-proto") === "https";
+    const isHttps = isHttpsRequest(req);
 
     const res = NextResponse.json({
       authenticated: true,

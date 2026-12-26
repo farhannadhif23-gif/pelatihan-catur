@@ -1,0 +1,253 @@
+import { NextRequest, NextResponse } from "next/server";
+import { INITIAL_STUDENTS } from "@/data/student-roster";
+import { getServerSession, isSameOriginRequest } from "@/lib/auth";
+import {
+  addSppLedgerEntry,
+  deleteSppLedgerEntry,
+  getAllStudentsSppSummaries,
+  getStudentSppSummary,
+  getWorkspacePayload,
+  listSppLedgerEntries,
+  toPublicSppEntry,
+} from "@/lib/db/repository";
+import { todayWibIso } from "@/lib/security";
+import type { StudentRecord } from "@/types/ssci";
+
+function isValidCalendarDate(value: string | null | undefined): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const dt = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === value;
+}
+
+async function resolveSchoolStudentIds(): Promise<string[]> {
+  const ws = await getWorkspacePayload();
+  const list =
+    ws && Array.isArray(ws.students) && ws.students.length > 0
+      ? (ws.students as StudentRecord[])
+      : INITIAL_STUDENTS;
+  return list.map((s) => s.id);
+}
+
+export async function GET(req: NextRequest) {
+  const session = await getServerSession();
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const requestedStudentId = req.nextUrl.searchParams.get("studentId")?.trim();
+
+  if (session.role !== "admin") {
+    const ownStudentId = session.studentId ?? session.id;
+    if (requestedStudentId && requestedStudentId !== ownStudentId) {
+      return NextResponse.json(
+        { error: "Akses ditolak: Anda hanya boleh melihat kuota SPP sendiri." },
+        { status: 403 }
+      );
+    }
+
+    const [summary, entries] = await Promise.all([
+      getStudentSppSummary(ownStudentId),
+      listSppLedgerEntries({ studentId: ownStudentId, limit: 20 }),
+    ]);
+
+    return NextResponse.json({
+      ok: true,
+      summary,
+      ledger: entries.map(toPublicSppEntry),
+    });
+  }
+
+  const studentIds = await resolveSchoolStudentIds();
+  const [summaries, ledger] = await Promise.all([
+    getAllStudentsSppSummaries(studentIds),
+    listSppLedgerEntries({
+      studentId: requestedStudentId || undefined,
+      limit: 120,
+    }),
+  ]);
+
+  return NextResponse.json({
+    ok: true,
+    summaries,
+    ledger,
+  });
+}
+
+export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json(
+      { error: "Permintaan lintas situs (CSRF) ditolak." },
+      { status: 403 }
+    );
+  }
+  const session = await getServerSession();
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (session.role !== "admin") {
+    return NextResponse.json(
+      { error: "Forbidden: hanya Admin SSCI yang dapat mengelola kuota SPP." },
+      { status: 403 }
+    );
+  }
+
+  try {
+    const body = (await req.json()) as {
+      action?: "topup" | "bulk_topup";
+      studentId?: string;
+      studentIds?: string[];
+      deltaSessions?: number;
+      amountIdr?: number | null;
+      paymentDate?: string;
+      note?: string;
+    };
+
+    const delta = Number(body.deltaSessions);
+    if (
+      !Number.isInteger(delta) ||
+      delta === 0 ||
+      delta < -50 ||
+      delta > 100
+    ) {
+      return NextResponse.json(
+        { error: "Jumlah sesi SPP harus bilangan bulat antara -50 sampai 100 (bukan 0)." },
+        { status: 400 }
+      );
+    }
+
+    const paymentDate = body.paymentDate?.trim() || todayWibIso();
+    if (!isValidCalendarDate(paymentDate)) {
+      return NextResponse.json(
+        { error: "Tanggal pembayaran wajib berformat YYYY-MM-DD." },
+        { status: 400 }
+      );
+    }
+
+    const amountIdr =
+      typeof body.amountIdr === "number" &&
+      Number.isFinite(body.amountIdr) &&
+      body.amountIdr >= 0 &&
+      body.amountIdr <= 100_000_000
+        ? Math.round(body.amountIdr)
+        : body.amountIdr === null || body.amountIdr === undefined
+        ? null
+        : -1;
+
+    if (amountIdr === -1) {
+      return NextResponse.json(
+        { error: "Nominal pembayaran Rp harus bernilai 0 sampai 100.000.000." },
+        { status: 400 }
+      );
+    }
+
+    const validIds = new Set(await resolveSchoolStudentIds());
+    const note = (body.note ?? "").trim().slice(0, 160);
+
+    if (body.action === "bulk_topup") {
+      const targets = Array.isArray(body.studentIds)
+        ? Array.from(
+            new Set(
+              body.studentIds
+                .filter((id): id is string => typeof id === "string")
+                .map((id) => id.trim())
+                .filter((id) => validIds.has(id))
+            )
+          )
+        : [];
+      if (targets.length === 0 || targets.length > 50) {
+        return NextResponse.json(
+          { error: "Pilih 1–50 siswa unik yang valid untuk top-up massal." },
+          { status: 400 }
+        );
+      }
+
+      const entries = [];
+      for (const sid of targets) {
+        entries.push(
+          await addSppLedgerEntry({
+            studentId: sid,
+            deltaSessions: delta,
+            amountIdr,
+            paymentDate,
+            note: note || `Paket +${delta} Sesi SPP`,
+            recordedBy: session.name,
+          })
+        );
+      }
+      const summaries = await getAllStudentsSppSummaries(Array.from(validIds));
+      return NextResponse.json({ ok: true, entries, summaries }, { status: 201 });
+    }
+
+    const studentId = body.studentId?.trim() ?? "";
+    if (!studentId || !validIds.has(studentId)) {
+      return NextResponse.json(
+        { error: "Siswa tidak ditemukan di database sekolah." },
+        { status: 400 }
+      );
+    }
+
+    const entry = await addSppLedgerEntry({
+      studentId,
+      deltaSessions: delta,
+      amountIdr,
+      paymentDate,
+      note: note || (delta > 0 ? `Pembayaran Paket +${delta} Sesi` : `Koreksi ${delta} Sesi`),
+      recordedBy: session.name,
+    });
+
+    const summaries = await getAllStudentsSppSummaries(Array.from(validIds));
+    return NextResponse.json(
+      { ok: true, entry, summaries },
+      { status: 201 }
+    );
+  } catch {
+    return NextResponse.json(
+      { error: "Gagal menyimpan transaksi SPP." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json(
+      { error: "Permintaan lintas situs (CSRF) ditolak." },
+      { status: 403 }
+    );
+  }
+  const session = await getServerSession();
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (session.role !== "admin") {
+    return NextResponse.json(
+      { error: "Forbidden: hanya Admin SSCI yang dapat membatalkan transaksi SPP." },
+      { status: 403 }
+    );
+  }
+
+  const entryId = req.nextUrl.searchParams.get("id")?.trim() ?? "";
+  if (!entryId) {
+    return NextResponse.json(
+      { error: "ID transaksi SPP wajib diisi." },
+      { status: 400 }
+    );
+  }
+
+  const deleted = await deleteSppLedgerEntry(entryId);
+  if (!deleted) {
+    return NextResponse.json(
+      { error: "Transaksi SPP tidak ditemukan." },
+      { status: 404 }
+    );
+  }
+
+  const summaries = await getAllStudentsSppSummaries(
+    await resolveSchoolStudentIds()
+  );
+
+  return NextResponse.json({
+    ok: true,
+    summaries,
+  });
+}

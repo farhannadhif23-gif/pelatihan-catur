@@ -1,11 +1,11 @@
-import { AppShell } from "@/components/AppShell";
+import { redirect } from "next/navigation";
 import { LandingPage } from "@/components/LandingPage";
 import { getServerSession } from "@/lib/auth";
 
 export default async function HomePage() {
   const session = await getServerSession();
-  if (!session) {
-    return <LandingPage />;
+  if (session) {
+    redirect(session.role === "admin" ? "/admin" : "/learn");
   }
-  return <AppShell sessionUser={session} />;
+  return <LandingPage />;
 }

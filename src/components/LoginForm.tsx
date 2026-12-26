@@ -4,35 +4,18 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowLeft, Eye, EyeOff, KeyRound } from "lucide-react";
+import { portalDestination } from "@/lib/portal-destination";
 
-const DEMO_ACCOUNTS = [
-  {
-    label: "Rafi Pratama — Siswa Pemula",
-    username: "rafi.ssci",
-    password: "catur123",
-    role: "Siswa",
-  },
-  {
-    label: "Keisha Putri — Siswa Junior",
-    username: "keisha.ssci",
-    password: "catur123",
-    role: "Siswa",
-  },
-  {
-    label: "Coach Dimas — Pelatih",
-    username: "coach.dimas",
-    password: "ssci2026",
-    role: "Pelatih",
-  },
-  {
-    label: "Admin Sekolah SSCI",
-    username: "admin.ssci",
-    password: "admin2026",
-    role: "Admin",
-  },
-];
+const SHOW_DEMO_PANEL =
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS === "true";
 
-export function LoginForm() {
+const DEMO_USERNAMES = SHOW_DEMO_PANEL
+  ? [
+      { label: "Admin Sekolah SSCI", username: "admin@ssci.id", role: "Admin" },
+    ]
+  : [];
+
+export function LoginForm({ next }: { next?: string }) {
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -60,6 +43,7 @@ export function LoginForm() {
 
       const data = (await res.json()) as {
         authenticated?: boolean;
+        user?: { role?: "student" | "admin" };
         error?: string;
       };
 
@@ -71,8 +55,8 @@ export function LoginForm() {
         return;
       }
 
-      router.replace("/");
-      router.refresh();
+      const target = portalDestination(next, data.user?.role === "admin" ? "admin" : "student");
+      router.replace(target);
     } catch {
       setError("Koneksi ke server terputus. Coba tekan Masuk sekali lagi.");
       setLoading(false);
@@ -88,13 +72,13 @@ export function LoginForm() {
             <img
               src="/ssci-logo.png"
               alt="Logo Sekolah Satya Catur Indonesia"
-              className="h-9 w-9 object-contain"
+              className="h-11 w-11 object-contain"
             />
             <div>
-              <p className="font-display text-base font-extrabold leading-tight text-[#161b26]">
+              <p className="font-display text-lg font-extrabold leading-tight text-[#161b26]">
                 SSCI Learn
               </p>
-              <p className="text-xs text-[#667085]">
+              <p className="text-[13px] text-[#525b6c]">
                 Sekolah Satya Catur Indonesia
               </p>
             </div>
@@ -102,7 +86,7 @@ export function LoginForm() {
 
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 text-sm font-semibold text-[#161b26] transition-colors duration-200 hover:bg-[#f1ede8]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Halaman Awal
@@ -110,14 +94,12 @@ export function LoginForm() {
         </div>
       </header>
 
-      <main className="mx-auto flex min-h-[calc(100vh-116px)] max-w-md items-center px-4 py-10">
-        <div className="w-full rounded-xl border border-[#e4dfd8] bg-white p-7">
+      <div aria-hidden="true" className="checker-band" />
+      <main className="mx-auto flex min-h-[calc(100vh-140px)] max-w-md items-center px-4 py-10">
+        <div className="w-full rounded-xl border border-[#e4dfd8] bg-white p-7 shadow-[0_18px_40px_-24px_rgba(22,27,38,0.35)]">
           <h1 className="font-display text-2xl font-extrabold text-[#161b26]">
             Masuk ke SSCI Learn
           </h1>
-          <p className="mt-1 text-sm text-[#525b6c]">
-            Gunakan akun siswa, pelatih, atau admin sekolah Anda.
-          </p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <div>
@@ -125,7 +107,7 @@ export function LoginForm() {
                 htmlFor="username"
                 className="mb-1.5 block text-sm font-semibold text-[#161b26]"
               >
-                Username / NIS
+                Akun / Email SSCI
               </label>
               <input
                 id="username"
@@ -134,9 +116,9 @@ export function LoginForm() {
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="rafi.ssci atau coach.dimas"
+                placeholder="nama@contoh.com"
                 required
-                className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2.5 text-base text-[#161b26] placeholder:text-[#667085] focus:border-[#c04954]"
+                className="min-h-11 w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2.5 text-base text-[#161b26] transition-colors duration-200 placeholder:text-[#667085] focus:border-[#c04954]"
               />
             </div>
 
@@ -156,7 +138,7 @@ export function LoginForm() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="w-full rounded-md border border-[#cfc8be] bg-white py-2.5 pl-3 pr-11 text-base text-[#161b26] focus:border-[#c04954]"
+                  className="min-h-11 w-full rounded-md border border-[#cfc8be] bg-white py-2.5 pl-3 pr-11 text-base text-[#161b26] transition-colors duration-200 focus:border-[#c04954]"
                 />
                 <button
                   type="button"
@@ -175,8 +157,12 @@ export function LoginForm() {
               </div>
             </div>
 
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#525b6c]">
+            <label
+              htmlFor="login-remember-me"
+              className="flex cursor-pointer items-center gap-2 text-[13px] font-medium text-[#525b6c]"
+            >
               <input
+                id="login-remember-me"
                 type="checkbox"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
@@ -198,49 +184,57 @@ export function LoginForm() {
             <button
               type="submit"
               disabled={loading}
-              className="flex min-h-[44px] w-full items-center justify-center rounded-md bg-[#c04954] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#a73a44] disabled:opacity-60"
+              className="flex min-h-11 w-full items-center justify-center rounded-md bg-[#c04954] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#a73a44] disabled:opacity-60"
             >
               {loading ? "Memverifikasi..." : "Masuk"}
             </button>
           </form>
 
           <div className="mt-6 border-t border-[#e4dfd8] pt-4">
-            <button
-              type="button"
-              onClick={() => setShowDemoHelp((v) => !v)}
-              aria-expanded={showDemoHelp}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#a4343f] hover:underline"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              {showDemoHelp
-                ? "Sembunyikan akun demo"
-                : "Lihat akun demo untuk pengujian"}
-            </button>
+            <p className="text-[13px] leading-relaxed text-[#525b6c]">
+              Lupa password atau belum memiliki akun? Hubungi Admin Sekolah SSCI
+              untuk pembuatan akun atau reset sandi.
+            </p>
 
-            {showDemoHelp && (
-              <div className="mt-3 divide-y divide-[#e4dfd8] rounded-md border border-[#e4dfd8]">
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <button
-                    key={acc.username}
-                    type="button"
-                    onClick={() => {
-                      setUsername(acc.username);
-                      setPassword(acc.password);
-                      setError(null);
-                    }}
-                    className="flex w-full items-center justify-between px-3 py-2.5 text-left transition-colors hover:bg-[#f7f5f2]"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold text-[#161b26]">
-                        {acc.label}
-                      </p>
-                      <p className="font-mono text-xs text-[#525b6c]">
-                        {acc.username} / {acc.password}
-                      </p>
-                    </div>
-                    <span className="notation-chip">{acc.role}</span>
-                  </button>
-                ))}
+            {SHOW_DEMO_PANEL && DEMO_USERNAMES.length > 0 && (
+              <div className="mt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowDemoHelp((v) => !v)}
+                  aria-expanded={showDemoHelp}
+                  className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#a4343f] underline-offset-4 transition-colors duration-200 hover:underline"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  {showDemoHelp
+                    ? "Sembunyikan daftar username demo"
+                    : "Isi cepat username pengujian lokal"}
+                </button>
+
+                {showDemoHelp && (
+                  <div className="mt-2.5 divide-y divide-[#e4dfd8] rounded-md border border-[#e4dfd8]">
+                    {DEMO_USERNAMES.map((acc) => (
+                      <button
+                        key={acc.username}
+                        type="button"
+                        onClick={() => {
+                          setUsername(acc.username);
+                          setError(null);
+                        }}
+                        className="flex w-full items-center justify-between px-3 py-2.5 text-left transition-colors duration-200 hover:bg-[#f7f5f2]"
+                      >
+                        <div>
+                          <p className="text-[13px] font-semibold text-[#161b26]">
+                            {acc.label}
+                          </p>
+                          <p className="text-[13px] text-[#525b6c]">
+                            @{acc.username}
+                          </p>
+                        </div>
+                        <span className="notation-chip">{acc.role}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

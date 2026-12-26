@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Chess, type PieceSymbol } from "chess.js";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   CheckCircle2,
   Lightbulb,
   Play,
@@ -15,35 +14,47 @@ import {
 } from "lucide-react";
 import { ChessBoard } from "@/components/ChessBoard";
 import { PipoMascot } from "@/components/PipoMascot";
+import { evaluateAlternativeTacticalMove } from "@/lib/puzzle-validator";
+import { normalizeSafeVideoUrl } from "@/lib/security";
 import { playChessSound } from "@/lib/sounds";
 import { useSsci } from "@/lib/store";
-import type { BoardArrow, BoardHighlight, Lesson, PipoMood } from "@/types/ssci";
+import type { BoardArrow, BoardHighlight, BoardTheme, Lesson, PipoMood } from "@/types/ssci";
 
 interface LessonsViewProps {
   initialLessonId?: string | null;
+  initialTrack?: string | null;
   onClearInitial?: () => void;
 }
 
 const TRACK_DISPLAY: Record<string, string> = {
   Semua: "Semua Level",
+  "Pra-Pemula": "00 Pra-Pemula",
   Pemula: "01 Basic",
   "Taktik Dasar": "02 Intermediate",
-  "Endgame & Strategi": "03 Advance",
 };
 
-export function LessonsView({ initialLessonId, onClearInitial }: LessonsViewProps) {
-  const { lessons, activeStudent, soundMuted, completeLesson } = useSsci();
-  const [selectedTrack, setSelectedTrack] = useState<string>("Semua");
+export function LessonsView({
+  initialLessonId,
+  initialTrack,
+  onClearInitial,
+}: LessonsViewProps) {
+  const { lessons, activeStudent, soundMuted, boardTheme, completeLesson } = useSsci();
+  const [selectedTrack, setSelectedTrack] = useState<string>(initialTrack ?? "Semua");
   const [activeLessonId, setActiveLessonId] = useState<string | null>(
     initialLessonId ?? null
   );
 
   useEffect(() => {
+    if (initialTrack) {
+      setSelectedTrack(initialTrack);
+    }
     if (initialLessonId) {
       setActiveLessonId(initialLessonId);
+    }
+    if (initialLessonId || initialTrack) {
       onClearInitial?.();
     }
-  }, [initialLessonId, onClearInitial]);
+  }, [initialLessonId, initialTrack, onClearInitial]);
 
   const activeLesson = useMemo(
     () => lessons.find((l) => l.id === activeLessonId) ?? null,
@@ -51,10 +62,13 @@ export function LessonsView({ initialLessonId, onClearInitial }: LessonsViewProp
   );
 
   if (activeLesson) {
+    const alreadyCompleted = Boolean(activeStudent.completedLessons[activeLesson.id]);
     return (
       <LessonPlayer
         lesson={activeLesson}
+        alreadyCompleted={alreadyCompleted}
         soundMuted={soundMuted}
+        boardTheme={boardTheme}
         onExit={() => setActiveLessonId(null)}
         onComplete={(stars) =>
           completeLesson(activeLesson.id, stars, activeLesson.xpReward)
@@ -63,7 +77,7 @@ export function LessonsView({ initialLessonId, onClearInitial }: LessonsViewProp
     );
   }
 
-  const tracks = ["Semua", "Pemula", "Taktik Dasar", "Endgame & Strategi"];
+  const tracks = ["Semua", "Pra-Pemula", "Pemula", "Taktik Dasar"];
   const filtered =
     selectedTrack === "Semua"
       ? lessons
@@ -82,25 +96,37 @@ export function LessonsView({ initialLessonId, onClearInitial }: LessonsViewProp
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {tracks.map((track) => (
-            <button
-              key={track}
-              type="button"
-              onClick={() => setSelectedTrack(track)}
-              className={`rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
-                selectedTrack === track
-                  ? "border-[#c04954] bg-[#c04954] text-white"
-                  : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
-              }`}
-            >
-              {TRACK_DISPLAY[track]}
-            </button>
-          ))}
+          {tracks.map((track) => {
+            const count =
+              track === "Semua"
+                ? lessons.length
+                : lessons.filter((l) => l.track === track).length;
+            return (
+              <button
+                key={track}
+                type="button"
+                onClick={() => setSelectedTrack(track)}
+                className={`rounded-md border px-3 py-2 text-xs font-semibold transition-colors ${
+                  selectedTrack === track
+                    ? "border-[#c04954] bg-[#c04954] text-white"
+                    : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                }`}
+              >
+                {TRACK_DISPLAY[track]}{" "}
+                <span className="opacity-80">({count})</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       <div className="divide-y divide-[#e4dfd8] rounded-xl border border-[#e4dfd8] bg-white">
-        {filtered.map((lesson) => {
+        {filtered.length === 0 ? (
+          <div className="p-8 text-center text-sm text-[#525b6c]">
+            Belum ada materi di level ini. Pilih filter <strong>Semua Level</strong> atau tambahkan lewat Coach LMS.
+          </div>
+        ) : (
+        filtered.map((lesson) => {
           const progress = activeStudent.completedLessons[lesson.id];
           const stars = progress?.stars ?? 0;
 
@@ -164,7 +190,8 @@ export function LessonsView({ initialLessonId, onClearInitial }: LessonsViewProp
               </div>
             </div>
           );
-        })}
+        })
+        )}
       </div>
     </div>
   );
@@ -172,16 +199,26 @@ export function LessonsView({ initialLessonId, onClearInitial }: LessonsViewProp
 
 function LessonPlayer({
   lesson,
+  alreadyCompleted,
   soundMuted,
+  boardTheme,
   onExit,
   onComplete,
 }: {
   lesson: Lesson;
+  alreadyCompleted: boolean;
   soundMuted: boolean;
+  boardTheme: BoardTheme;
   onExit: () => void;
   onComplete: (stars: number) => void;
 }) {
   const [stepIdx, setStepIdx] = useState(0);
+  const [maxReachedIdx, setMaxReachedIdx] = useState(0);
+  const [earnedXpDisplay, setEarnedXpDisplay] = useState(
+    alreadyCompleted ? Math.round(lesson.xpReward * 0.25) : lesson.xpReward
+  );
+  const [demoPlayed, setDemoPlayed] = useState(false);
+  const oppTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const step = lesson.steps[stepIdx];
 
   const [fen, setFen] = useState(step.fen);
@@ -198,14 +235,54 @@ function LessonPlayer({
   const [finished, setFinished] = useState(false);
 
   useEffect(() => {
+    if (oppTimerRef.current) {
+      clearTimeout(oppTimerRef.current);
+      oppTimerRef.current = null;
+    }
     setFen(step.fen);
     setMoveCursor(0);
     setStepSolved(step.type !== "challenge");
     setHintLevel(0);
+    setDemoPlayed(false);
     setFeedback(step.instruction);
     setMood("happy");
     setLastMove(null);
-  }, [step]);
+    setMaxReachedIdx((m) => Math.max(m, stepIdx));
+    return () => {
+      if (oppTimerRef.current) {
+        clearTimeout(oppTimerRef.current);
+        oppTimerRef.current = null;
+      }
+    };
+  }, [step, stepIdx]);
+
+  function handlePlayDemo() {
+    if (!step.demoMove || step.demoMove.length < 4) return;
+    if (demoPlayed) {
+      setFen(step.fen);
+      setLastMove(null);
+      setDemoPlayed(false);
+      return;
+    }
+    try {
+      const c = new Chess(step.fen);
+      const from = step.demoMove.slice(0, 2);
+      const to = step.demoMove.slice(2, 4);
+      const m = c.move({
+        from,
+        to,
+        promotion: step.demoMove[4] as PieceSymbol | undefined,
+      });
+      if (m) {
+        setFen(c.fen());
+        setLastMove({ from: m.from, to: m.to });
+        setDemoPlayed(true);
+        playChessSound(m.captured ? "capture" : "move", soundMuted);
+      }
+    } catch {
+      // ignore invalid demo move
+    }
+  }
 
   const expectedMoveUci =
     step.type === "challenge" && step.solutionMoves
@@ -239,9 +316,54 @@ function LessonPlayer({
     if (step.type !== "challenge" || stepSolved || !expectedMoveUci) return false;
 
     const uci = `${from}${to}${promotion ?? ""}`;
-    const matches =
+    let matches =
       uci === expectedMoveUci ||
       (expectedMoveUci.length === 5 && `${from}${to}q` === expectedMoveUci && !promotion);
+
+    // Accept ANY legal checkmate move played by the student!
+    let isAltMate = false;
+    if (!matches) {
+      try {
+        const altCheck = new Chess(fen);
+        const appliedAlt = altCheck.move({
+          from,
+          to,
+          promotion: promotion ?? "q",
+        });
+        if (appliedAlt && altCheck.isCheckmate()) {
+          matches = true;
+          isAltMate = true;
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    // Accept equally winning alternative tactical moves when step isn't purely positional
+    let altEquivWin = false;
+    if (!matches && step.goalType !== "positional") {
+      const checkUci =
+        expectedMoveUci.length === 5 && !promotion ? `${from}${to}q` : uci;
+      const altEval = evaluateAlternativeTacticalMove(
+        fen,
+        checkUci,
+        expectedMoveUci,
+        step.goalType === "equality" ? "equality" : "win"
+      );
+      if (altEval.verdict === "equal_win") {
+        matches = true;
+        isAltMate = true;
+        altEquivWin = true;
+      } else if (altEval.verdict === "good_try") {
+        playChessSound("move", soundMuted);
+        setMood("thinking");
+        setFeedback(
+          altEval.message ??
+            "Langkah bagus, tapi ada langkah lain yang jauh lebih kuat! Coba cari lagi tanpa penalti."
+        );
+        return false;
+      }
+    }
 
     if (!matches) {
       playChessSound("wrong", soundMuted);
@@ -255,10 +377,13 @@ function LessonPlayer({
     }
 
     const chess = new Chess(fen);
+    const chosenPromo = isAltMate
+      ? promotion
+      : promotion ?? (expectedMoveUci[4] as PieceSymbol | undefined);
     const applied = chess.move({
       from,
       to,
-      promotion: (expectedMoveUci[4] as PieceSymbol | undefined) ?? promotion,
+      promotion: chosenPromo,
     });
     if (!applied) return false;
 
@@ -269,7 +394,7 @@ function LessonPlayer({
     const nextIdx = moveCursor + 1;
     const totalMoves = step.solutionMoves?.length ?? 0;
 
-    if (nextIdx >= totalMoves) {
+    if (chess.isCheckmate() || altEquivWin || nextIdx >= totalMoves) {
       playChessSound("correct", soundMuted);
       setStepSolved(true);
       setMood("celebrate");
@@ -280,8 +405,10 @@ function LessonPlayer({
     playChessSound(applied.captured ? "capture" : "move", soundMuted);
 
     const oppUci = step.solutionMoves![nextIdx];
-    setTimeout(() => {
-      const oppChess = new Chess(chess.fen());
+    const snapFen = chess.fen();
+    oppTimerRef.current = setTimeout(() => {
+      oppTimerRef.current = null;
+      const oppChess = new Chess(snapFen);
       const oppMove = oppChess.move({
         from: oppUci.slice(0, 2),
         to: oppUci.slice(2, 4),
@@ -306,6 +433,9 @@ function LessonPlayer({
     } else {
       const penalty = mistakes + hintsUsed;
       const earnedStars = penalty === 0 ? 3 : penalty <= 2 ? 2 : 1;
+      setEarnedXpDisplay(
+        alreadyCompleted ? Math.round(lesson.xpReward * 0.25) : lesson.xpReward
+      );
       playChessSound("victory", soundMuted);
       onComplete(earnedStars);
       setFinished(true);
@@ -349,8 +479,10 @@ function LessonPlayer({
           ))}
         </div>
 
-        <div className="mt-4 inline-flex items-center gap-3 rounded-lg border border-[#e4dfd8] bg-[#f7f5f2] px-4 py-2 text-sm font-semibold text-[#161b26] tabular-nums">
-          <span className="font-mono text-[#a4343f]">+{lesson.xpReward} XP</span>
+        <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-3 rounded-lg border border-[#e4dfd8] bg-[#f7f5f2] px-4 py-2 text-sm font-semibold text-[#161b26] tabular-nums">
+          <span className="font-mono text-[#a4343f]">
+            +{earnedXpDisplay} XP{alreadyCompleted ? " (ulang 25%)" : ""}
+          </span>
           <span className="text-[#cfc8be]">·</span>
           <span>Kesalahan: {mistakes}</span>
           <span className="text-[#cfc8be]">·</span>
@@ -420,8 +552,9 @@ function LessonPlayer({
           <ChessBoard
             fen={fen}
             orientation={step.orientation ?? "white"}
+            boardTheme={boardTheme}
             interactive={step.type === "challenge" && !stepSolved}
-            arrows={boardArrows}
+            arrows={demoPlayed ? [] : boardArrows}
             highlights={boardHighlights}
             lastMove={lastMove}
             onMove={handleMove}
@@ -457,28 +590,70 @@ function LessonPlayer({
                 <h2 className="mt-2 font-display text-lg font-bold text-[#161b26]">
                   {step.title}
                 </h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#525b6c]">
+                <p role="status" className="mt-1.5 text-sm leading-relaxed text-[#525b6c]">
                   {feedback}
                 </p>
               </div>
             </div>
 
-            {step.videoUrl && (
-              <div className="mt-4 overflow-hidden rounded-lg border border-[#e4dfd8] bg-[#161b26]">
-                <div className="flex items-center gap-2 border-b border-[#e4dfd8] bg-[#f7f5f2] px-3 py-2 text-xs font-semibold text-[#161b26]">
-                  <Video className="h-3.5 w-3.5" />
-                  Video Pelatih SSCI
+            {step.videoUrl && (() => {
+              const safeSrc = normalizeSafeVideoUrl(step.videoUrl);
+              if (!safeSrc) {
+                return (
+                  <p className="mt-4 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-xs font-medium text-[#b42318]">
+                    Tautan video tidak valid atau bukan domain YouTube/Vimeo HTTPS yang diizinkan.
+                  </p>
+                );
+              }
+              return (
+                <div className="mt-4 overflow-hidden rounded-lg border border-[#e4dfd8] bg-[#161b26]">
+                  <div className="flex items-center gap-2 border-b border-[#e4dfd8] bg-[#f7f5f2] px-3 py-2 text-xs font-semibold text-[#161b26]">
+                    <Video className="h-3.5 w-3.5" />
+                    Video Pelatih SSCI
+                  </div>
+                  <iframe
+                    src={safeSrc}
+                    title={step.title}
+                    className="aspect-video w-full"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    sandbox="allow-scripts allow-same-origin allow-presentation"
+                    allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
                 </div>
-                <iframe
-                  src={step.videoUrl}
-                  title={step.title}
-                  className="aspect-video w-full"
-                  allowFullScreen
-                />
-              </div>
-            )}
+              );
+            })()}
 
             <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#e4dfd8] pt-4">
+              {stepIdx > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Sebelumnya
+                </button>
+              )}
+              {step.type !== "challenge" && step.demoMove && (
+                <button
+                  type="button"
+                  onClick={handlePlayDemo}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3.5 py-2 text-xs font-semibold text-[#a4343f] transition-colors hover:bg-[#f9e1e4]"
+                >
+                  {demoPlayed ? (
+                    <>
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Reset Demo
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      Putar Demo Langkah
+                    </>
+                  )}
+                </button>
+              )}
               {step.type === "challenge" && !stepSolved && (
                 <>
                   <button
@@ -530,34 +705,43 @@ function LessonPlayer({
               Rangkaian langkah materi
             </h3>
             <ol className="mt-2.5 divide-y divide-[#e4dfd8]">
-              {lesson.steps.map((s, idx) => (
-                <li
-                  key={s.id}
-                  className={`flex items-center justify-between py-2 text-xs ${
-                    idx === stepIdx
-                      ? "font-bold text-[#a4343f]"
-                      : idx < stepIdx
-                      ? "font-medium text-[#176644]"
-                      : "text-[#667085]"
-                  }`}
-                >
-                  <span>
-                    <span className="mr-2 font-mono tabular-nums">
-                      0{idx + 1}
-                    </span>
-                    {s.title}
-                  </span>
-                  <span>
-                    {idx < stepIdx
-                      ? "Selesai"
-                      : idx === stepIdx
-                      ? "Aktif"
-                      : s.type === "challenge"
-                      ? "Praktek"
-                      : "Teori"}
-                  </span>
-                </li>
-              ))}
+              {lesson.steps.map((s, idx) => {
+                const canJump = idx <= maxReachedIdx;
+                return (
+                  <li key={s.id} className="py-1">
+                    <button
+                      type="button"
+                      disabled={!canJump}
+                      onClick={() => canJump && setStepIdx(idx)}
+                      className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs transition-colors ${
+                        idx === stepIdx
+                          ? "bg-[#fdf2f3] font-bold text-[#a4343f]"
+                          : idx < stepIdx
+                          ? "font-medium text-[#176644] hover:bg-[#f7f5f2]"
+                          : canJump
+                          ? "text-[#161b26] hover:bg-[#f7f5f2]"
+                          : "cursor-not-allowed text-[#667085]"
+                      }`}
+                    >
+                      <span>
+                        <span className="mr-2 font-mono tabular-nums">
+                          {String(idx + 1).padStart(2, "0")}
+                        </span>
+                        {s.title}
+                      </span>
+                      <span>
+                        {idx < stepIdx
+                          ? "Selesai"
+                          : idx === stepIdx
+                          ? "Aktif"
+                          : s.type === "challenge"
+                          ? "Praktek"
+                          : "Teori"}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ol>
           </div>
         </div>

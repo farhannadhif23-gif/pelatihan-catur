@@ -1,38 +1,63 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Chess } from "chess.js";
 import {
   AlertTriangle,
+  BarChart3,
   BookPlus,
+  Brain,
+  Check,
   CheckCircle2,
   ClipboardList,
+  Compass,
   Download,
   Plus,
+  RefreshCw,
+  Share2,
+  Trash2,
   Users,
 } from "lucide-react";
+import { AdminPuzzleBuilder } from "@/components/AdminPuzzleBuilder";
 import { ChessBoard } from "@/components/ChessBoard";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { normalizeSafeVideoUrl, sanitizeCsvCell } from "@/lib/security";
 import { useSsci } from "@/lib/store";
 import {
   getSsciTitle,
   PUZZLE_THEME_LABELS,
+  type CoachRadarStudentSummary,
   type PuzzleTheme,
 } from "@/types/ssci";
 
 type CoachTab = "monitor" | "assignments" | "editor";
 
-export function CoachDashboard() {
+interface CoachDashboardProps {
+  sessionUserName?: string;
+}
+
+export function CoachDashboard({
+  sessionUserName = "Admin SSCI",
+}: CoachDashboardProps) {
   const {
     classes,
     students,
     assignments,
     lessons,
     drills,
+    boardTheme,
     createAssignment,
+    deleteAssignment,
     createCustomLesson,
-    createCustomPuzzle,
     addStudent,
   } = useSsci();
+
+  const [pendingDeleteAsg, setPendingDeleteAsg] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [reportCopiedFor, setReportCopiedFor] = useState<string | null>(null);
+  const [reportBusy, setReportBusy] = useState(false);
 
   const [tab, setTab] = useState<CoachTab>("monitor");
   const [selectedClassId, setSelectedClassId] = useState<string>(classes[0].id);
@@ -51,14 +76,50 @@ export function CoachDashboard() {
   const [asgTheme, setAsgTheme] = useState<PuzzleTheme>("pin");
   const [asgPuzzleCount, setAsgPuzzleCount] = useState(3);
   const [asgDrillId, setAsgDrillId] = useState<string>(drills[0]?.id ?? "");
+  const [asgSrsCount, setAsgSrsCount] = useState(0);
+  const [asgRetryTarget, setAsgRetryTarget] = useState(0);
+  const [asgVisionMin, setAsgVisionMin] = useState(0);
   const [asgToast, setAsgToast] = useState<string | null>(null);
+  const [radarData, setRadarData] = useState<CoachRadarStudentSummary[]>([]);
+  const [loadingRadar, setLoadingRadar] = useState(false);
+  const [radarError, setRadarError] = useState(false);
+  const radarRevision = React.useRef(0);
+
+  const loadRadar = React.useCallback(async () => {
+    const revision = ++radarRevision.current;
+    setLoadingRadar(true);
+    setRadarError(false);
+    try {
+      const res = await fetch(
+        `/api/coach/radar?classId=${encodeURIComponent(selectedClassId)}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) throw new Error("Radar unavailable");
+      const json = (await res.json()) as { radar: CoachRadarStudentSummary[] };
+      if (revision === radarRevision.current) {
+        setRadarData(json.radar ?? []);
+      }
+    } catch {
+      if (revision === radarRevision.current) {
+        setRadarData([]);
+        setRadarError(true);
+      }
+    } finally {
+      if (revision === radarRevision.current) setLoadingRadar(false);
+    }
+  }, [selectedClassId]);
+
+  useEffect(() => {
+    setRadarData([]);
+    void loadRadar();
+    return () => { radarRevision.current += 1; };
+  }, [loadRadar]);
 
   const [editorKind, setEditorKind] = useState<"lesson" | "puzzle">("lesson");
   const [edTitle, setEdTitle] = useState("Latihan Skakmat Menteri & Benteng");
   const [edTrack, setEdTrack] = useState<
-    "Pemula" | "Taktik Dasar" | "Endgame & Strategi"
+    "Pra-Pemula" | "Pemula" | "Taktik Dasar"
   >("Taktik Dasar");
-  const [edTheme, setEdTheme] = useState<PuzzleTheme>("mateIn1");
   const [edFenInput, setEdFenInput] = useState(
     "6k1/5ppp/8/8/8/8/3Q1PPP/4R1K1 w - - 0 1"
   );
@@ -98,9 +159,19 @@ export function CoachDashboard() {
   function exportClassCsv() {
     const header =
       "Nama,Username,Usia,XP,XP_Mingguan,Streak,Rating_Taktik,Lesson_Selesai";
-    const rows = classStudents.map(
-      (s) =>
-        `"${s.name}",${s.username},${s.age},${s.xp},${s.weeklyXp},${s.streak},${s.puzzleRating},${Object.keys(s.completedLessons).length}`
+    const rows = classStudents.map((s) =>
+      [
+        s.name,
+        s.username,
+        s.age,
+        s.xp,
+        s.weeklyXp,
+        s.streak,
+        s.puzzleRating,
+        Object.keys(s.completedLessons).length,
+      ]
+        .map(sanitizeCsvCell)
+        .join(",")
     );
     const csv = [header, ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -112,18 +183,44 @@ export function CoachDashboard() {
     URL.revokeObjectURL(url);
   }
 
+  async function handleCopyParentReport(studentId: string) {
+    setReportBusy(true);
+    try {
+      const res = await fetch("/api/reports/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { path: string };
+        const fullUrl =
+          typeof window !== "undefined"
+            ? `${window.location.origin}${data.path}`
+            : data.path;
+        await navigator.clipboard?.writeText(fullUrl).catch(() => {});
+        setReportCopiedFor(studentId);
+        setTimeout(() => setReportCopiedFor(null), 3000);
+      }
+    } finally {
+      setReportBusy(false);
+    }
+  }
+
   function handlePublishAssignment(e: React.FormEvent) {
     e.preventDefault();
     if (!asgTitle.trim()) return;
     createAssignment({
       classId: selectedClassId,
       title: asgTitle.trim(),
-      coachName: "Coach Dimas",
+      coachName: sessionUserName,
       dueDate: asgDueDate,
       lessonId: asgLessonId || undefined,
       puzzleTheme: asgTheme,
       puzzleTargetCount: asgPuzzleCount,
       drillId: asgDrillId || undefined,
+      srsTargetCount: asgSrsCount > 0 ? asgSrsCount : undefined,
+      retryBlunderTarget: asgRetryTarget > 0 ? asgRetryTarget : undefined,
+      visionMinScore: asgVisionMin > 0 ? asgVisionMin : undefined,
       xpBonus: 50,
     });
     setAsgToast(
@@ -149,6 +246,8 @@ export function CoachDashboard() {
   function handleImportPgn() {
     if (!edPgnInput.trim()) return;
     try {
+      const fenHeaderMatch = edPgnInput.match(/\[FEN\s+"([^"]+)"\]/i);
+      const customStartFen = fenHeaderMatch ? fenHeaderMatch[1].trim() : null;
       const c = new Chess();
       c.loadPgn(edPgnInput.trim());
       const verbose = c.history({ verbose: true });
@@ -156,12 +255,16 @@ export function CoachDashboard() {
         setEdStatus("PGN kosong atau tidak berisi langkah.");
         return;
       }
-      const start = new Chess();
+      const startFen = customStartFen ?? new Chess().fen();
       const ucis = verbose.map((m) => `${m.from}${m.to}${m.promotion ?? ""}`);
-      setEdFenInput(start.fen());
+      setEdFenInput(startFen);
       setEdBoardFen(c.fen());
       setEdRecordedMoves(ucis);
-      setEdStatus(`Berhasil import ${ucis.length} langkah dari PGN!`);
+      setEdStatus(
+        `Berhasil import ${ucis.length} langkah dari PGN${
+          customStartFen ? " (dengan header [FEN])" : ""
+        }!`
+      );
     } catch {
       setEdStatus(
         "Gagal membaca PGN. Pastikan notasi catur standar (contoh: 1. e4 e5 2. Nf3)."
@@ -191,47 +294,41 @@ export function CoachDashboard() {
       return;
     }
 
-    if (editorKind === "lesson") {
-      createCustomLesson({
-        track: edTrack,
-        unit: "Materi Khusus Coach SSCI",
-        title: edTitle.trim(),
-        description: edInstruction.trim(),
-        durationMinutes: 3,
-        xpReward: 45,
-        steps: [
-          {
-            id: `custom-step-${Date.now()}`,
-            type: "challenge",
-            title: edTitle.trim(),
-            instruction: edInstruction.trim(),
-            fen: edFenInput,
-            orientation: edFenInput.includes(" b ") ? "black" : "white",
-            solutionMoves: edRecordedMoves,
-            hintText: edHint.trim() || "Perhatikan langkah paling aktif di papan.",
-            successMessage: "Hebat! Kamu menuntaskan tantangan dari Coach!",
-            videoUrl: edVideoUrl.trim() || undefined,
-          },
-        ],
-      });
+    const safeVideo = edVideoUrl.trim()
+      ? normalizeSafeVideoUrl(edVideoUrl.trim())
+      : null;
+    if (edVideoUrl.trim() && !safeVideo) {
       setEdStatus(
-        "Lesson Custom berhasil dipublish! Cek di menu Materi pada Mode Murid."
+        "URL video ditolak. Hanya tautan HTTPS resmi dari YouTube atau Vimeo yang diperbolehkan."
       );
-    } else {
-      createCustomPuzzle({
-        title: edTitle.trim(),
-        theme: edTheme,
-        rating: 850,
-        fen: edFenInput,
-        moves: edRecordedMoves,
-        orientation: edFenInput.includes(" b ") ? "black" : "white",
-        hint:
-          edHint.trim() ||
-          "Cari ancaman langsung terhadap Raja atau buah tak terjaga.",
-        explanation: edInstruction.trim(),
-      });
-      setEdStatus("Puzzle Custom SSCI berhasil ditambahkan ke Bank Soal!");
+      return;
     }
+
+    createCustomLesson({
+      track: edTrack,
+      unit: `Materi Khusus ${sessionUserName}`,
+      title: edTitle.trim(),
+      description: edInstruction.trim(),
+      durationMinutes: 3,
+      xpReward: 45,
+      steps: [
+        {
+          id: `custom-step-${Date.now()}`,
+          type: "challenge",
+          title: edTitle.trim(),
+          instruction: edInstruction.trim(),
+          fen: edFenInput,
+          orientation: edFenInput.includes(" b ") ? "black" : "white",
+          solutionMoves: edRecordedMoves,
+          hintText: edHint.trim() || "Perhatikan langkah paling aktif di papan.",
+          successMessage: "Hebat! Kamu menuntaskan tantangan dari Coach!",
+          videoUrl: safeVideo ?? undefined,
+        },
+      ],
+    });
+    setEdStatus(
+      "Materi interaktif berhasil dipublish! Cek di menu Materi pada Pratinjau Portal Siswa."
+    );
   }
 
   return (
@@ -239,7 +336,7 @@ export function CoachDashboard() {
       <div className="flex flex-col gap-4 border-b border-[#e4dfd8] pb-5 md:flex-row md:items-end md:justify-between">
         <div>
           <h1 className="font-display text-2xl font-extrabold text-[#161b26] sm:text-3xl">
-            Dashboard Pelatih (Coach LMS)
+            LMS Kelas &amp; Editor Kurikulum SSCI
           </h1>
           <p className="mt-1 text-sm text-[#525b6c]">
             Pantau perkembangan siswa, deteksi kelemahan taktik, kirim PR mingguan, dan kelola kurikulum SSCI.
@@ -250,6 +347,7 @@ export function CoachDashboard() {
           <button
             type="button"
             onClick={() => setTab("monitor")}
+            aria-pressed={tab === "monitor"}
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
               tab === "monitor"
                 ? "border-[#c04954] bg-[#c04954] text-white"
@@ -262,6 +360,7 @@ export function CoachDashboard() {
           <button
             type="button"
             onClick={() => setTab("assignments")}
+            aria-pressed={tab === "assignments"}
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
               tab === "assignments"
                 ? "border-[#c04954] bg-[#c04954] text-white"
@@ -274,6 +373,7 @@ export function CoachDashboard() {
           <button
             type="button"
             onClick={() => setTab("editor")}
+            aria-pressed={tab === "editor"}
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
               tab === "editor"
                 ? "border-[#c04954] bg-[#c04954] text-white"
@@ -383,9 +483,11 @@ export function CoachDashboard() {
                 setNewStuFeedback(null);
                 const uname = `${newStuName
                   .trim()
-                  .toLowerCase()
-                  .replace(/[^a-z0-9]+/g, ".")
-                  .replace(/^\.+|\.+$/g, "")}.ssci`;
+                  .replace(/[^a-zA-Z0-9\s]/g, "")
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .join("")
+                  .toLowerCase()}@ssci.id`;
                 const stuId = `stu-${Date.now()}`;
 
                 try {
@@ -414,7 +516,8 @@ export function CoachDashboard() {
                     newStuName.trim(),
                     uname,
                     Number(newStuAge) || 9,
-                    selectedClassId
+                    selectedClassId,
+                    stuId
                   );
                   setNewStuFeedback(
                     `Akun login @${uname} (password: ${newStuPassword}) aktif dan siap dipakai masuk.`
@@ -510,8 +613,29 @@ export function CoachDashboard() {
                 </span>
               </div>
 
+              <div className="mt-3">
+                <button
+                  type="button"
+                  disabled={reportBusy}
+                  onClick={() => handleCopyParentReport(inspectedStudent.id)}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8] disabled:opacity-50"
+                >
+                  {reportCopiedFor === inspectedStudent.id ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-700" />
+                      Link Rapor Orang Tua Tersalin (Berlaku 30 Hari)!
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="h-3.5 w-3.5 text-[#a4343f]" />
+                      Salin Link Rapor Orang Tua
+                    </>
+                  )}
+                </button>
+              </div>
+
               <div className="mt-4 divide-y divide-[#e4dfd8]">
-                {weaknessRows.slice(0, 6).map((row) => {
+                {weaknessRows.map((row) => {
                   const isWeak = row.acc !== null && row.acc < 60;
                   return (
                     <div key={row.theme} className="py-3 first:pt-1 last:pb-0">
@@ -545,6 +669,81 @@ export function CoachDashboard() {
                   );
                 })}
               </div>
+
+              {/* PRD v3: Live Smart Learning Weakness Radar for Inspected Student */}
+              {(() => {
+                const radar = radarData.find(
+                  (r) => r.studentId === inspectedStudent.id
+                );
+                return (
+                  <div className="mt-5 border-t border-[#e4dfd8] pt-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-[#161b26]">
+                        Radar Pembelajaran Pintar (Real-Time)
+                      </p>
+                      <button
+                        type="button"
+                        onClick={loadRadar}
+                        disabled={loadingRadar}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#525b6c] hover:text-[#161b26]"
+                      >
+                        <RefreshCw
+                          className={`h-3 w-3 ${loadingRadar ? "animate-spin" : ""}`}
+                        />
+                        Segarkan
+                      </button>
+                    </div>
+                    <p role="status" className="mt-2 text-xs text-[#525b6c]">
+                      {loadingRadar ? "Memuat radar…" : radarError ? "Radar belum tersedia. Pilih Segarkan untuk mencoba lagi." : !radar ? "Belum ada data radar untuk siswa ini." : null}
+                    </p>
+                    <div className="mt-2.5 grid grid-cols-3 gap-2 text-center">
+                      <div className="rounded-lg bg-[#faf8f5] p-2.5">
+                        <p className="inline-flex items-center gap-1 text-xs font-semibold text-[#667085]">
+                          <BarChart3 className="h-3 w-3 text-[#c04954]" />
+                          Partai
+                        </p>
+                        <p className="mt-0.5 font-mono text-sm font-extrabold text-[#161b26] tabular-nums">
+                          {radar?.avgGameAccuracy !== null &&
+                          radar?.avgGameAccuracy !== undefined
+                            ? `${radar.avgGameAccuracy}%`
+                            : "—"}
+                        </p>
+                        <p className="text-xs text-[#667085] tabular-nums">
+                          {radar?.gamesAnalyzed ?? 0} game · {radar?.retriesSolved ?? 0} fix
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-[#fdf2f3] p-2.5">
+                        <p className="inline-flex items-center gap-1 text-xs font-semibold text-[#a4343f]">
+                          <Brain className="h-3 w-3" />
+                          SRS Due
+                        </p>
+                        <p className="mt-0.5 font-mono text-sm font-extrabold text-[#c04954] tabular-nums">
+                          {radar?.srsDueCount ?? 0}
+                        </p>
+                        <p className="text-xs text-[#667085] tabular-nums">
+                          {radar?.srsMasteredCount ?? 0}/{radar?.srsTotalCount ?? 0}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-emerald-50 p-2.5">
+                        <p className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800">
+                          <Compass className="h-3 w-3" />
+                          Visi
+                        </p>
+                        <p className="mt-0.5 font-mono text-sm font-extrabold text-emerald-900 tabular-nums">
+                          {radar?.visionCoordBest ?? 0}
+                        </p>
+                        <p className="text-xs text-emerald-800 tabular-nums">
+                          SAN:{" "}
+                          {radar?.visionSanAccuracy !== null &&
+                          radar?.visionSanAccuracy !== undefined
+                            ? `${radar.visionSanAccuracy}%`
+                            : "—"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>
@@ -679,6 +878,60 @@ export function CoachDashboard() {
               </div>
             </div>
 
+            {/* PRD v3: PR Pintar (Smart Assignment Targets) */}
+            <div className="rounded-lg border border-[#eee9e2] bg-[#faf8f5] p-3.5">
+              <p className="text-xs font-bold text-[#161b26]">
+                Target PR Pintar v3 (Opsional — isi 0 jika tidak wajib)
+              </p>
+              <div className="mt-2.5 grid gap-3 sm:grid-cols-3">
+                <label
+                  htmlFor="asg-srs-count"
+                  className="block text-xs font-semibold text-[#525b6c]"
+                >
+                  Kartu Bank Ulang (SRS)
+                  <input
+                    id="asg-srs-count"
+                    type="number"
+                    min={0}
+                    max={20}
+                    value={asgSrsCount}
+                    onChange={(e) => setAsgSrsCount(Number(e.target.value))}
+                    className="mt-1 w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26] tabular-nums"
+                  />
+                </label>
+                <label
+                  htmlFor="asg-retry-target"
+                  className="block text-xs font-semibold text-[#525b6c]"
+                >
+                  Perbaikan Blunder (Retry)
+                  <input
+                    id="asg-retry-target"
+                    type="number"
+                    min={0}
+                    max={10}
+                    value={asgRetryTarget}
+                    onChange={(e) => setAsgRetryTarget(Number(e.target.value))}
+                    className="mt-1 w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26] tabular-nums"
+                  />
+                </label>
+                <label
+                  htmlFor="asg-vision-min"
+                  className="block text-xs font-semibold text-[#525b6c]"
+                >
+                  Skor Min. Visi Papan
+                  <input
+                    id="asg-vision-min"
+                    type="number"
+                    min={0}
+                    max={60}
+                    value={asgVisionMin}
+                    onChange={(e) => setAsgVisionMin(Number(e.target.value))}
+                    className="mt-1 w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26] tabular-nums"
+                  />
+                </label>
+              </div>
+            </div>
+
             {asgToast && (
               <div className="flex items-center gap-2 rounded-md border border-[#bfe6d2] bg-[#edf8f2] px-3.5 py-2.5 text-xs font-semibold text-[#176644]">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -707,13 +960,29 @@ export function CoachDashboard() {
                   ).length;
                   return (
                     <div key={asg.id} className="py-3.5 first:pt-1 last:pb-0">
-                      <div className="flex items-baseline justify-between gap-2">
+                      <div className="flex items-center justify-between gap-2">
                         <p className="text-sm font-bold text-[#161b26]">
                           {asg.title}
                         </p>
-                        <span className="notation-chip shrink-0">
-                          {doneCount}/{classStudents.length} tuntas
-                        </span>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className="notation-chip">
+                            {doneCount}/{classStudents.length} tuntas
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingDeleteAsg({
+                                id: asg.id,
+                                title: asg.title,
+                              })
+                            }
+                            aria-label={`Hapus PR ${asg.title}`}
+                            title="Hapus PR"
+                            className="rounded-md p-1.5 text-[#b42318] hover:bg-[#fef3f2]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                       <p className="mt-1 text-xs text-[#667085] tabular-nums">
                         Tenggat: {asg.dueDate} · Bonus +{asg.xpBonus} XP
@@ -728,247 +997,252 @@ export function CoachDashboard() {
 
       {/* TAB 3: CURRICULUM EDITOR */}
       {tab === "editor" && (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(300px,460px)_1fr]">
-          <div className="space-y-3">
-            <ChessBoard
-              fen={edBoardFen}
-              interactive={true}
-              onMove={handleEditorBoardMove}
-              sizeClass="w-full max-w-[460px]"
-            />
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-4 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[#161b26]">
-                  Langkah solusi terekam ({edRecordedMoves.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEdBoardFen(edFenInput);
-                    setEdRecordedMoves([]);
-                  }}
-                  className="font-semibold text-[#a4343f] hover:underline"
-                >
-                  Reset Rekaman
-                </button>
-              </div>
-              <p className="mt-1.5 font-mono text-xs font-semibold text-[#161b26]">
-                {edRecordedMoves.length > 0
-                  ? edRecordedMoves.join(" → ")
-                  : "Gerakkan buah di papan untuk merekam langkah kunci."}
-              </p>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e4dfd8] bg-white px-4 py-3">
+            <p className="text-sm font-bold text-[#161b26]">
+              Mode Editor Kurikulum
+            </p>
+            <div className="flex rounded-md border border-[#cfc8be] bg-[#f7f5f2] p-0.5">
+              <button
+                type="button"
+                onClick={() => setEditorKind("lesson")}
+                className={`rounded px-3 py-1.5 text-xs font-semibold ${
+                  editorKind === "lesson"
+                    ? "bg-[#c04954] text-white"
+                    : "text-[#525b6c]"
+                }`}
+              >
+                Materi Interaktif Baru
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditorKind("puzzle")}
+                className={`rounded px-3 py-1.5 text-xs font-semibold ${
+                  editorKind === "puzzle"
+                    ? "bg-[#c04954] text-white"
+                    : "text-[#525b6c]"
+                }`}
+              >
+                Visual Puzzle Builder (Verifikasi 2 Lapis)
+              </button>
             </div>
           </div>
 
-          <form
-            onSubmit={handlePublishCurriculum}
-            className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-bold text-[#161b26]">
-                Editor Kurikulum (FEN / PGN)
-              </h2>
-              <div className="flex rounded-md border border-[#cfc8be] bg-[#f7f5f2] p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setEditorKind("lesson")}
-                  className={`rounded px-3 py-1.5 text-xs font-semibold ${
-                    editorKind === "lesson"
-                      ? "bg-[#c04954] text-white"
-                      : "text-[#525b6c]"
-                  }`}
-                >
-                  Materi Baru
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditorKind("puzzle")}
-                  className={`rounded px-3 py-1.5 text-xs font-semibold ${
-                    editorKind === "puzzle"
-                      ? "bg-[#c04954] text-white"
-                      : "text-[#525b6c]"
-                  }`}
-                >
-                  Puzzle Custom
-                </button>
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="ed-title"
-                  className="mb-1 block text-xs font-semibold text-[#161b26]"
-                >
-                  Judul Materi / Soal
-                </label>
-                <input
-                  id="ed-title"
-                  type="text"
-                  value={edTitle}
-                  onChange={(e) => setEdTitle(e.target.value)}
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+          {editorKind === "puzzle" ? (
+            <AdminPuzzleBuilder actorName={sessionUserName} />
+          ) : (
+            <div className="grid items-start gap-6 lg:grid-cols-[minmax(300px,460px)_1fr]">
+              <div className="space-y-3">
+                <ChessBoard
+                  fen={edBoardFen}
+                  boardTheme={boardTheme}
+                  interactive={true}
+                  onMove={handleEditorBoardMove}
+                  sizeClass="w-full max-w-[460px]"
                 />
-              </div>
-              {editorKind === "lesson" ? (
-                <div>
-                  <label
-                    htmlFor="ed-track"
-                    className="mb-1 block text-xs font-semibold text-[#161b26]"
-                  >
-                    Level Kurikulum
-                  </label>
-                  <select
-                    id="ed-track"
-                    value={edTrack}
-                    onChange={(e) =>
-                      setEdTrack(
-                        e.target.value as
-                          | "Pemula"
-                          | "Taktik Dasar"
-                          | "Endgame & Strategi"
-                      )
-                    }
-                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
-                  >
-                    <option value="Pemula">01 Basic (Pemula)</option>
-                    <option value="Taktik Dasar">02 Intermediate (Taktik)</option>
-                    <option value="Endgame & Strategi">03 Advance (Endgame)</option>
-                  </select>
+                <div className="rounded-xl border border-[#e4dfd8] bg-white p-4 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-[#161b26]">
+                      Langkah solusi terekam ({edRecordedMoves.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEdBoardFen(edFenInput);
+                        setEdRecordedMoves([]);
+                      }}
+                      className="font-semibold text-[#a4343f] hover:underline"
+                    >
+                      Reset Rekaman
+                    </button>
+                  </div>
+                  <p className="mt-1.5 font-mono text-xs font-semibold text-[#161b26]">
+                    {edRecordedMoves.length > 0
+                      ? edRecordedMoves.join(" → ")
+                      : "Gerakkan buah di papan untuk merekam langkah kunci."}
+                  </p>
                 </div>
-              ) : (
-                <div>
-                  <label
-                    htmlFor="ed-theme"
-                    className="mb-1 block text-xs font-semibold text-[#161b26]"
-                  >
-                    Tema Taktik
-                  </label>
-                  <select
-                    id="ed-theme"
-                    value={edTheme}
-                    onChange={(e) => setEdTheme(e.target.value as PuzzleTheme)}
-                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
-                  >
-                    {(Object.keys(PUZZLE_THEME_LABELS) as PuzzleTheme[]).map((t) => (
-                      <option key={t} value={t}>
-                        {PUZZLE_THEME_LABELS[t].id} ({PUZZLE_THEME_LABELS[t].en})
+              </div>
+
+              <form
+                onSubmit={handlePublishCurriculum}
+                className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-5"
+              >
+                <h2 className="font-display text-lg font-bold text-[#161b26]">
+                  Buat Materi Interaktif Baru (FEN / PGN)
+                </h2>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="ed-title"
+                      className="mb-1 block text-xs font-semibold text-[#161b26]"
+                    >
+                      Judul Materi
+                    </label>
+                    <input
+                      id="ed-title"
+                      type="text"
+                      value={edTitle}
+                      onChange={(e) => setEdTitle(e.target.value)}
+                      className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="ed-track"
+                      className="mb-1 block text-xs font-semibold text-[#161b26]"
+                    >
+                      Level Kurikulum
+                    </label>
+                    <select
+                      id="ed-track"
+                      value={edTrack}
+                      onChange={(e) =>
+                        setEdTrack(
+                          e.target.value as
+                            | "Pra-Pemula"
+                            | "Pemula"
+                            | "Taktik Dasar"
+                        )
+                      }
+                      className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                    >
+                      <option value="Pra-Pemula">
+                        00 Pra-Pemula (Dasar Papan)
                       </option>
-                    ))}
-                  </select>
+                      <option value="Pemula">01 Basic (Pemula)</option>
+                      <option value="Taktik Dasar">
+                        02 Intermediate (Taktik &amp; Endgame)
+                      </option>
+                    </select>
+                  </div>
                 </div>
-              )}
-            </div>
 
-            <div>
-              <label
-                htmlFor="ed-fen"
-                className="mb-1 block text-xs font-semibold text-[#161b26]"
-              >
-                Posisi Awal (FEN)
-              </label>
-              <input
-                id="ed-fen"
-                type="text"
-                value={edFenInput}
-                onChange={(e) => handleLoadFen(e.target.value)}
-                className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 font-mono text-xs text-[#161b26]"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="ed-pgn"
-                className="mb-1 block text-xs font-semibold text-[#161b26]"
-              >
-                Import cepat dari PGN
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id="ed-pgn"
-                  type="text"
-                  value={edPgnInput}
-                  onChange={(e) => setEdPgnInput(e.target.value)}
-                  placeholder="1. e4 e5 2. Nf3 Nc6 3. Bc4"
-                  className="flex-1 rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
-                />
-                <button
-                  type="button"
-                  onClick={handleImportPgn}
-                  className="rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
-                >
-                  Import PGN
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="ed-instruction"
-                className="mb-1 block text-xs font-semibold text-[#161b26]"
-              >
-                Instruksi / Penjelasan Coach Pipo
-              </label>
-              <textarea
-                id="ed-instruction"
-                rows={2}
-                value={edInstruction}
-                onChange={(e) => setEdInstruction(e.target.value)}
-                className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
-              />
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="ed-hint"
-                  className="mb-1 block text-xs font-semibold text-[#161b26]"
-                >
-                  Teks Petunjuk (Hint)
-                </label>
-                <input
-                  id="ed-hint"
-                  type="text"
-                  value={edHint}
-                  onChange={(e) => setEdHint(e.target.value)}
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
-                />
-              </div>
-              {editorKind === "lesson" && (
                 <div>
                   <label
-                    htmlFor="ed-video-url"
+                    htmlFor="ed-fen"
                     className="mb-1 block text-xs font-semibold text-[#161b26]"
                   >
-                    Link Embed Video YouTube (Opsional)
+                    Posisi Awal (FEN)
                   </label>
                   <input
-                    id="ed-video-url"
-                    type="url"
-                    value={edVideoUrl}
-                    onChange={(e) => setEdVideoUrl(e.target.value)}
-                    placeholder="https://www.youtube.com/embed/..."
+                    id="ed-fen"
+                    type="text"
+                    value={edFenInput}
+                    onChange={(e) => handleLoadFen(e.target.value)}
+                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 font-mono text-xs text-[#161b26]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="ed-pgn"
+                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  >
+                    Import cepat dari PGN (mendukung header [FEN])
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="ed-pgn"
+                      type="text"
+                      value={edPgnInput}
+                      onChange={(e) => setEdPgnInput(e.target.value)}
+                      placeholder="1. e4 e5 2. Nf3 Nc6 3. Bc4"
+                      className="flex-1 rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleImportPgn}
+                      className="rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                    >
+                      Import PGN
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="ed-instruction"
+                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  >
+                    Instruksi / Penjelasan Coach Pipo
+                  </label>
+                  <textarea
+                    id="ed-instruction"
+                    rows={2}
+                    value={edInstruction}
+                    onChange={(e) => setEdInstruction(e.target.value)}
                     className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
                   />
                 </div>
-              )}
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="ed-hint"
+                      className="mb-1 block text-xs font-semibold text-[#161b26]"
+                    >
+                      Teks Petunjuk (Hint)
+                    </label>
+                    <input
+                      id="ed-hint"
+                      type="text"
+                      value={edHint}
+                      onChange={(e) => setEdHint(e.target.value)}
+                      className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="ed-video-url"
+                      className="mb-1 block text-xs font-semibold text-[#161b26]"
+                    >
+                      Link Video YouTube / Vimeo (Opsional, HTTPS)
+                    </label>
+                    <input
+                      id="ed-video-url"
+                      type="url"
+                      value={edVideoUrl}
+                      onChange={(e) => setEdVideoUrl(e.target.value)}
+                      placeholder="https://www.youtube.com/watch?v=..."
+                      className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                    />
+                  </div>
+                </div>
+
+                {edStatus && (
+                  <p className="rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3.5 py-2 text-xs font-semibold text-[#a4343f]">
+                    {edStatus}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  className="flex min-h-[42px] w-full items-center justify-center rounded-md bg-[#c04954] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#a73a44]"
+                >
+                  Simpan Materi ke Portal Siswa
+                </button>
+              </form>
             </div>
-
-            {edStatus && (
-              <p className="rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3.5 py-2 text-xs font-semibold text-[#a4343f]">
-                {edStatus}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              className="flex min-h-[42px] w-full items-center justify-center rounded-md bg-[#c04954] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#a73a44]"
-            >
-              Simpan ke Portal Siswa
-            </button>
-          </form>
+          )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteAsg)}
+        title="Hapus PR Mingguan?"
+        description={`PR "${pendingDeleteAsg?.title ?? ""}" akan dihapus dari daftar tugas aktif kelas ini.`}
+        confirmLabel="Ya, Hapus PR"
+        danger={true}
+        onCancel={() => setPendingDeleteAsg(null)}
+        onConfirm={() => {
+          if (pendingDeleteAsg) {
+            deleteAssignment(pendingDeleteAsg.id);
+            setPendingDeleteAsg(null);
+          }
+        }}
+      />
     </div>
   );
 }

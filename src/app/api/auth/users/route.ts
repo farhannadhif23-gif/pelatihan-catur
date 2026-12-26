@@ -1,73 +1,168 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  createAccountByStaff,
+  changeOwnPassword,
+  checkLoginRateLimit,
+  clearFailedLogins,
+  createAccountByAdmin,
+  createAccountsBulkByAdmin,
   deleteAccountByAdmin,
+  getAccountByUsername,
   getServerSession,
+  isAllowedRole,
+  isHttpsRequest,
+  isSameOriginRequest,
   listAllAccounts,
+  MAX_PASSWORD_LENGTH,
+  recordFailedLogin,
   resetAccountPassword,
+  SESSION_COOKIE_NAME,
   setAccountActive,
+  signSessionToken,
   type AuthRole,
 } from "@/lib/auth";
 
+const ALLOWED_ACTIONS = new Set([
+  "create",
+  "bulk_create",
+  "reset_password",
+  "change_own_password",
+  "toggle_active",
+  "delete",
+]);
+
 export async function GET() {
   const session = await getServerSession();
-  if (!session || (session.role !== "coach" && session.role !== "admin")) {
+  if (!session) {
+    return NextResponse.json({ error: "Sesi login diperlukan." }, { status: 401 });
+  }
+  if (session.role !== "admin") {
     return NextResponse.json(
-      { error: "Akses ditolak." },
+      { error: "Akses ditolak. Hanya Admin SSCI yang dapat melihat daftar akun." },
       { status: 403 }
     );
   }
-  return NextResponse.json({ users: listAllAccounts() });
+  const users = listAllAccounts();
+  return NextResponse.json({ users });
 }
 
 export async function POST(req: NextRequest) {
-  const session = await getServerSession();
-  if (!session || (session.role !== "coach" && session.role !== "admin")) {
+  if (!isSameOriginRequest(req)) {
     return NextResponse.json(
-      {
-        error:
-          "Akses ditolak. Hanya Pelatih atau Admin SSCI yang dapat mengelola akun.",
-      },
+      { error: "Permintaan lintas situs (CSRF) ditolak." },
       { status: 403 }
+    );
+  }
+  const session = await getServerSession();
+  if (!session) {
+    return NextResponse.json(
+      { error: "Sesi login diperlukan." },
+      { status: 401 }
     );
   }
 
   try {
     const body = (await req.json()) as {
-      action?: "create" | "bulk_create" | "reset_password" | "toggle_active" | "delete";
+      action?: string;
       username?: string;
       name?: string;
+      currentPassword?: string;
       password?: string;
-      role?: AuthRole;
+      role?: unknown;
       studentId?: string;
       isActive?: boolean;
       items?: Array<{
         username: string;
         name: string;
         password: string;
-        role?: AuthRole;
+        role?: unknown;
         studentId?: string;
       }>;
     };
 
-    if (body.action === "reset_password") {
-      const result = resetAccountPassword(
-        body.username ?? "",
-        body.password ?? ""
+    const action = body.action?.trim();
+    if (!action || !ALLOWED_ACTIONS.has(action)) {
+      return NextResponse.json(
+        { error: "Aksi tidak dikenali. Gunakan aksi manajemen akun yang valid." },
+        { status: 400 }
       );
+    }
+
+    // 1. Self-service password change (both student & admin)
+    if (action === "change_own_password") {
+      const pwRateKey = `pwchg:${session.username}`;
+      const rateCheck = checkLoginRateLimit(pwRateKey);
+      if (!rateCheck.allowed) {
+        return NextResponse.json(
+          {
+            error: `Terlalu banyak percobaan ubah password. Coba lagi dalam ${rateCheck.retryAfterSec} detik.`,
+          },
+          { status: 429 }
+        );
+      }
+
+      const currentPw = body.currentPassword ?? "";
+      const newPw = body.password ?? "";
+      if (
+        currentPw.length > MAX_PASSWORD_LENGTH ||
+        newPw.length > MAX_PASSWORD_LENGTH
+      ) {
+        return NextResponse.json(
+          { error: `Password maksimal ${MAX_PASSWORD_LENGTH} karakter.` },
+          { status: 400 }
+        );
+      }
+
+      const result = changeOwnPassword(session.username, currentPw, newPw);
+      if (!result.ok) {
+        if (result.error === "Password lama tidak sesuai.") {
+          recordFailedLogin(pwRateKey);
+        }
+        return NextResponse.json({ error: result.error }, { status: 400 });
+      }
+      clearFailedLogins(pwRateKey);
+
+      // Refresh ONLY caller's cookie with incremented sessionVersion; all other sessions are immediately revoked!
+      const refreshed = signSessionToken(
+        { ...session, sessionVersion: result.sessionVersion },
+        true
+      );
+      const res = NextResponse.json({ ok: true });
+      res.cookies.set(SESSION_COOKIE_NAME, refreshed.token, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isHttpsRequest(req),
+        path: "/",
+        maxAge: refreshed.maxAge,
+        expires: new Date(Date.now() + refreshed.maxAge * 1000),
+      });
+      return res;
+    }
+
+    // 2. All staff account management requires Admin role
+    if (session.role !== "admin") {
+      return NextResponse.json(
+        { error: "Akses ditolak. Hanya Admin SSCI yang dapat mengelola akun." },
+        { status: 403 }
+      );
+    }
+
+    if (action === "reset_password") {
+      const targetUsername = (body.username ?? "").trim().toLowerCase();
+      const targetAcc = getAccountByUsername(targetUsername);
+      if (!targetAcc) {
+        return NextResponse.json(
+          { error: "Akun tidak ditemukan." },
+          { status: 404 }
+        );
+      }
+      const result = resetAccountPassword(targetUsername, body.password ?? "");
       if (!result.ok) {
         return NextResponse.json({ error: result.error }, { status: 400 });
       }
       return NextResponse.json({ ok: true });
     }
 
-    if (body.action === "toggle_active") {
-      if (session.role !== "admin") {
-        return NextResponse.json(
-          { error: "Hanya Admin SSCI yang dapat mengubah status aktif akun." },
-          { status: 403 }
-        );
-      }
+    if (action === "toggle_active") {
       const targetUser = (body.username ?? "").trim().toLowerCase();
       if (targetUser === session.username.toLowerCase()) {
         return NextResponse.json(
@@ -82,13 +177,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, user: result.user });
     }
 
-    if (body.action === "delete") {
-      if (session.role !== "admin") {
-        return NextResponse.json(
-          { error: "Hanya Admin SSCI yang dapat menghapus akun." },
-          { status: 403 }
-        );
-      }
+    if (action === "delete") {
       const targetUser = (body.username ?? "").trim().toLowerCase();
       if (targetUser === session.username.toLowerCase()) {
         return NextResponse.json(
@@ -103,58 +192,64 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    if (body.action === "bulk_create") {
-      if (session.role !== "admin") {
+    if (action === "bulk_create") {
+      const items = Array.isArray(body.items) ? body.items : [];
+      if (items.length === 0) {
         return NextResponse.json(
-          { error: "Import massal hanya tersedia untuk Admin SSCI." },
-          { status: 403 }
+          { error: "Daftar akun impor masih kosong." },
+          { status: 400 }
         );
       }
-      const items = body.items ?? [];
-      const created = [];
-      const errors: string[] = [];
-      for (const item of items) {
-        const res = createAccountByStaff({
-          username: item.username,
-          name: item.name,
-          password: item.password,
-          role: item.role ?? "student",
-          studentId: item.studentId,
-        });
-        if (res.ok) created.push(res.user);
-        else errors.push(`${item.username}: ${res.error}`);
+      if (items.length > 100) {
+        return NextResponse.json(
+          { error: "Maksimal 100 akun per unggahan impor massal." },
+          { status: 400 }
+        );
       }
+      const { created, errors } = createAccountsBulkByAdmin(items);
       return NextResponse.json(
-        { ok: true, created, errors },
-        { status: 201 }
+        {
+          ok: errors.length === 0,
+          partial: created.length > 0 && errors.length > 0,
+          created,
+          errors,
+        },
+        { status: created.length > 0 ? 201 : 400 }
       );
     }
 
-    // Default: single create
-    const requestedRole: AuthRole = body.role ?? "student";
-    if (requestedRole !== "student" && session.role !== "admin") {
+    // action === "create"
+    const requestedRole: AuthRole =
+      body.role === undefined
+        ? "student"
+        : isAllowedRole(body.role)
+        ? body.role
+        : (null as unknown as AuthRole);
+
+    if (!requestedRole) {
       return NextResponse.json(
-        { error: "Hanya Admin SSCI yang dapat membuat akun Pelatih atau Admin." },
-        { status: 403 }
+        { error: "Role tidak valid. Hanya diperbolehkan 'student' atau 'admin'." },
+        { status: 400 }
       );
     }
 
-    const result = createAccountByStaff({
+    const result = createAccountByAdmin({
       username: body.username ?? "",
       name: body.name ?? "",
       password: body.password ?? "",
       role: requestedRole,
-      studentId: body.studentId,
+      studentId: requestedRole === "student" ? body.studentId : undefined,
     });
 
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
+
     return NextResponse.json({ ok: true, user: result.user }, { status: 201 });
   } catch {
     return NextResponse.json(
-      { error: "Data akun tidak valid." },
-      { status: 400 }
+      { error: "Gagal menyimpan perubahan akun." },
+      { status: 500 }
     );
   }
 }

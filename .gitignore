@@ -1,6 +1,7 @@
 # Dependencies & build cache
 node_modules/
 .next/
+/.next-local/
 out/
 tsconfig.tsbuildinfo
 next-env.d.ts
@@ -13,9 +14,11 @@ next-env.d.ts
 .env.production.local
 !.env.example
 
-# Data akun lokal & file sementara
-data/
+# Data akun lokal & file sementara (hanya folder root /data, bukan src/data)
+/data/
 .unslop-anything/
 *.log
+*.bak
+*.bak-*
 .DS_Store
 Thumbs.db

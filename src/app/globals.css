@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-display: "Figtree", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-figtree), "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-figtree), "Figtree", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
 
   /* Permukaan kertas hangat & garis netral */
@@ -48,6 +48,57 @@ body {
   outline-offset: 2px;
 }
 
+/* Heading pendek: baris seimbang; paragraf: hindari kata yatim di baris akhir */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/* Pita motif papan catur (tinta di atas kertas) untuk hero landing & login */
+.checker-band {
+  height: 1.5rem;
+  background-image: repeating-conic-gradient(
+    var(--color-ssci-ink) 0% 25%,
+    var(--color-ssci-bg) 0% 50%
+  );
+  background-size: 1.5rem 1.5rem;
+  opacity: 0.92;
+}
+
+/* Reveal ringan saat scroll: hanya bila browser mendukung scroll-driven
+   animation dan pengguna tidak meminta gerak dikurangi. Tanpa dukungan,
+   konten tampil statis seperti biasa (fallback aman). */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: ssci-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+  }
+
+  /* Transisi antar halaman penuh (navigasi dokumen), progresif */
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+@keyframes ssci-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .font-display {
   font-family: var(--font-display);
   letter-spacing: -0.025em;
@@ -76,5 +127,14 @@ body {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
   }
 }

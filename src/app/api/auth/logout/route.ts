@@ -1,10 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME } from "@/lib/auth";
+import {
+  getServerSession,
+  isHttpsRequest,
+  isSameOriginRequest,
+  revokeUserSessions,
+  SESSION_COOKIE_NAME,
+} from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
-  const isHttps =
-    req.nextUrl.protocol === "https:" ||
-    req.headers.get("x-forwarded-proto") === "https";
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json(
+      { error: "Permintaan lintas situs (CSRF) ditolak." },
+      { status: 403 }
+    );
+  }
+  const session = await getServerSession();
+  if (session) {
+    revokeUserSessions(session.username);
+  }
+
+  const isHttps = isHttpsRequest(req);
 
   const res = NextResponse.json({ ok: true });
   res.cookies.set({
