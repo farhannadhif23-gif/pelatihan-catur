@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
   }
   const session = await getServerSession();
   if (session) {
-    revokeUserSessions(session.username);
+    await revokeUserSessions(session.username);
   }
 
   const isHttps = isHttpsRequest(req);

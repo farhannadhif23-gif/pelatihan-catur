@@ -177,20 +177,18 @@ export function AdminDashboard({
   const [newRole, setNewRole] = useState<AuthRole>("student");
   const [newName, setNewName] = useState("");
   const [newUsername, setNewUsername] = useState("");
-  const [newPassword, setNewPassword] = useState("catur123");
+  const [newPassword, setNewPassword] = useState("");
   const [newAge, setNewAge] = useState("9");
   const [newClassId, setNewClassId] = useState(classes[0]?.id ?? "");
 
   // Bulk CSV import state
   const [showCsvImport, setShowCsvImport] = useState(false);
-  const [csvText, setCsvText] = useState(
-    "Farhan Wijaya,10,catur123\nNayla Putri,8,catur123"
-  );
+  const [csvText, setCsvText] = useState("");
   const [csvClassId, setCsvClassId] = useState(classes[0]?.id ?? "");
 
   // Inline reset password state
   const [resetTarget, setResetTarget] = useState<string | null>(null);
-  const [resetPasswordVal, setResetPasswordVal] = useState("ssci2026");
+  const [resetPasswordVal, setResetPasswordVal] = useState("");
 
   // New class form
   const [clsName, setClsName] = useState("");
@@ -352,7 +350,7 @@ export function AdminDashboard({
         ? rawUname.toLowerCase()
         : `${rawUname.toLowerCase()}@ssci.id`
       : toAutoSsciEmail(cleanName);
-    const studentId = newRole === "student" ? `stu-${Date.now()}` : undefined;
+    const studentId = newRole === "student" ? `stu-${crypto.randomUUID()}` : undefined;
 
     const res = await fetch("/api/auth/users", {
       method: "POST",
@@ -364,6 +362,8 @@ export function AdminDashboard({
         password: newPassword,
         role: newRole,
         studentId,
+        age: Number(newAge) || 9,
+        classId: newClassId || classes[0].id,
       }),
     });
     const data = (await res.json()) as {
@@ -397,6 +397,7 @@ export function AdminDashboard({
     );
     setNewName("");
     setNewUsername("");
+    setNewPassword("");
     await fetchAccounts();
   }
 
@@ -420,9 +421,9 @@ export function AdminDashboard({
       return {
         name,
         username: uname,
-        password: rawPass && rawPass.length >= 6 ? rawPass : "catur123",
+        password: rawPass ?? "",
         role: "student" as const,
-        studentId: `stu-csv-${Date.now()}-${idx}`,
+        studentId: `stu-${crypto.randomUUID()}`,
         age,
       };
     });
@@ -432,12 +433,14 @@ export function AdminDashboard({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "bulk_create",
-        items: items.map(({ name, username, password, role, studentId }) => ({
+        items: items.map(({ name, username, password, role, studentId, age }) => ({
           name,
           username,
           password,
           role,
           studentId,
+          age,
+          classId: csvClassId || classes[0].id,
         })),
       }),
     });
@@ -460,6 +463,7 @@ export function AdminDashboard({
     }
 
     const createdList = data.created ?? [];
+    if (!data.partial) setCsvText("");
     for (const acc of createdList) {
       const match = items.find((i) => i.username === acc.username);
       addStudent(
@@ -537,8 +541,9 @@ export function AdminDashboard({
     );
     showNotice(
       "ok",
-      `Password @${username} berhasil diubah menjadi "${resetPasswordVal}".`
+      `Password @${username} berhasil diubah.`
     );
+    setResetPasswordVal("");
     setResetTarget(null);
   }
 
@@ -1028,6 +1033,8 @@ export function AdminDashboard({
                 <textarea
                   id="admin-csv-bulk"
                   rows={3}
+                  autoComplete="off"
+                  spellCheck={false}
                   value={csvText}
                   onChange={(e) => setCsvText(e.target.value)}
                   className="w-full rounded-md border border-[#cfc8be] bg-white p-3 font-mono text-xs text-[#161b26]"
@@ -1122,7 +1129,8 @@ export function AdminDashboard({
                 </label>
                 <input
                   id="admin-new-password"
-                  type="text"
+                  type="password"
+                  autoComplete="new-password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Min 6 karakter"
@@ -1293,7 +1301,8 @@ export function AdminDashboard({
                                 <input
                                   id={`reset-pw-${acc.id}`}
                                   aria-label={`Password baru untuk ${acc.username}`}
-                                  type="text"
+                                  type="password"
+                                  autoComplete="new-password"
                                   value={resetPasswordVal}
                                   onChange={(e) =>
                                     setResetPasswordVal(e.target.value)
@@ -1310,7 +1319,7 @@ export function AdminDashboard({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => setResetTarget(null)}
+                                  onClick={() => { setResetPasswordVal(""); setResetTarget(null); }}
                                   className="text-xs font-semibold text-[#525b6c] hover:underline"
                                 >
                                   Batal
@@ -1322,7 +1331,7 @@ export function AdminDashboard({
                                   type="button"
                                   onClick={() => {
                                     setResetTarget(acc.username);
-                                    setResetPasswordVal("ssci2026");
+                                    setResetPasswordVal("");
                                   }}
                                   className="inline-flex items-center gap-1 rounded-md border border-[#cfc8be] bg-white px-2.5 py-1 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
                                 >

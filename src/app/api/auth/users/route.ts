@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   changeOwnPassword,
-  checkLoginRateLimit,
-  clearFailedLogins,
+  clearLoginAttempt,
   createAccountByAdmin,
   createAccountsBulkByAdmin,
   deleteAccountByAdmin,
@@ -13,7 +12,7 @@ import {
   isSameOriginRequest,
   listAllAccounts,
   MAX_PASSWORD_LENGTH,
-  recordFailedLogin,
+  reserveLoginAttempt,
   resetAccountPassword,
   SESSION_COOKIE_NAME,
   setAccountActive,
@@ -41,7 +40,7 @@ export async function GET() {
       { status: 403 }
     );
   }
-  const users = listAllAccounts();
+  const users = await listAllAccounts();
   return NextResponse.json({ users });
 }
 
@@ -69,6 +68,8 @@ export async function POST(req: NextRequest) {
       password?: string;
       role?: unknown;
       studentId?: string;
+      age?: number;
+      classId?: string;
       isActive?: boolean;
       items?: Array<{
         username: string;
@@ -76,6 +77,8 @@ export async function POST(req: NextRequest) {
         password: string;
         role?: unknown;
         studentId?: string;
+        age?: number;
+        classId?: string;
       }>;
     };
 
@@ -90,7 +93,7 @@ export async function POST(req: NextRequest) {
     // 1. Self-service password change (both student & admin)
     if (action === "change_own_password") {
       const pwRateKey = `pwchg:${session.username}`;
-      const rateCheck = checkLoginRateLimit(pwRateKey);
+      const rateCheck = await reserveLoginAttempt(pwRateKey, session.username);
       if (!rateCheck.allowed) {
         return NextResponse.json(
           {
@@ -112,14 +115,11 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const result = changeOwnPassword(session.username, currentPw, newPw);
+      const result = await changeOwnPassword(session.username, currentPw, newPw);
       if (!result.ok) {
-        if (result.error === "Password lama tidak sesuai.") {
-          recordFailedLogin(pwRateKey);
-        }
         return NextResponse.json({ error: result.error }, { status: 400 });
       }
-      clearFailedLogins(pwRateKey);
+      await clearLoginAttempt(pwRateKey);
 
       // Refresh ONLY caller's cookie with incremented sessionVersion; all other sessions are immediately revoked!
       const refreshed = signSessionToken(
@@ -148,14 +148,14 @@ export async function POST(req: NextRequest) {
 
     if (action === "reset_password") {
       const targetUsername = (body.username ?? "").trim().toLowerCase();
-      const targetAcc = getAccountByUsername(targetUsername);
+      const targetAcc = await getAccountByUsername(targetUsername);
       if (!targetAcc) {
         return NextResponse.json(
           { error: "Akun tidak ditemukan." },
           { status: 404 }
         );
       }
-      const result = resetAccountPassword(targetUsername, body.password ?? "");
+      const result = await resetAccountPassword(targetUsername, body.password ?? "");
       if (!result.ok) {
         return NextResponse.json({ error: result.error }, { status: 400 });
       }
@@ -170,7 +170,7 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      const result = setAccountActive(targetUser, Boolean(body.isActive));
+      const result = await setAccountActive(targetUser, Boolean(body.isActive));
       if (!result.ok) {
         return NextResponse.json({ error: result.error }, { status: 400 });
       }
@@ -185,7 +185,7 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      const result = deleteAccountByAdmin(targetUser);
+      const result = await deleteAccountByAdmin(targetUser);
       if (!result.ok) {
         return NextResponse.json({ error: result.error }, { status: 400 });
       }
@@ -206,7 +206,7 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      const { created, errors } = createAccountsBulkByAdmin(items);
+      const { created, errors } = await createAccountsBulkByAdmin(items);
       return NextResponse.json(
         {
           ok: errors.length === 0,
@@ -233,12 +233,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = createAccountByAdmin({
+    const result = await createAccountByAdmin({
       username: body.username ?? "",
       name: body.name ?? "",
       password: body.password ?? "",
       role: requestedRole,
       studentId: requestedRole === "student" ? body.studentId : undefined,
+      age: body.age,
+      classId: body.classId,
     });
 
     if (!result.ok) {

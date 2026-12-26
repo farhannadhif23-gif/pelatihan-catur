@@ -1,5 +1,6 @@
 import {
   boolean,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -26,8 +27,17 @@ export const ssciUsers = pgTable("ssci_users", {
   soundMuted: boolean("sound_muted").notNull().default(false),
   ttsEnabled: boolean("tts_enabled").notNull().default(true),
   profileJson: jsonb("profile_json"),
+  sessionVersion: integer("session_version").notNull().default(1),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+export const ssciLoginAttempts = pgTable("ssci_login_attempts", {
+  key: text("key").primaryKey(),
+  username: text("username").notNull(),
+  count: integer("count").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (table) => [index("ssci_login_attempts_expires_idx").on(table.expiresAt)]);
 
 export const ssciAiUsageDaily = pgTable("ssci_ai_usage_daily", {
   usageKey: text("usage_key").primaryKey(), // `${userId}:${yyyy-mm-dd}`

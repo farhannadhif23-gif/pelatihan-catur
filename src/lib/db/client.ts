@@ -6,6 +6,7 @@ const globalDb = globalThis as unknown as {
   __ssciPgClient?: postgres.Sql;
   __ssciDrizzle?: PostgresJsDatabase<typeof schema>;
   __ssciPgBootstrapped?: boolean;
+  __ssciPgBootstrap?: Promise<boolean>;
 };
 
 export function isPostgresConfigured(): boolean {
@@ -32,11 +33,19 @@ export function getDb(): PostgresJsDatabase<typeof schema> | null {
 export async function ensurePostgresTables(): Promise<boolean> {
   if (!isPostgresConfigured()) return false;
   if (globalDb.__ssciPgBootstrapped) return true;
+  return (globalDb.__ssciPgBootstrap ??= bootstrapPostgresTables().finally(() => {
+    globalDb.__ssciPgBootstrap = undefined;
+  }));
+}
+
+async function bootstrapPostgresTables(): Promise<boolean> {
   try {
     getDb();
     const sql = globalDb.__ssciPgClient;
     if (!sql) return false;
-    await sql.unsafe(`
+    await sql.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(91204, 1)`;
+      await tx.unsafe(`
       CREATE TABLE IF NOT EXISTS ssci_users (
         id TEXT PRIMARY KEY,
         username TEXT NOT NULL UNIQUE,
@@ -56,6 +65,17 @@ export async function ensurePostgresTables(): Promise<boolean> {
         profile_json JSONB,
         updated_at TIMESTAMP NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE ssci_users
+        ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 1,
+        ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT NOW();
+      CREATE TABLE IF NOT EXISTS ssci_login_attempts (
+        key TEXT PRIMARY KEY,
+        username TEXT NOT NULL,
+        count INTEGER NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS ssci_login_attempts_expires_idx
+        ON ssci_login_attempts (expires_at);
       CREATE TABLE IF NOT EXISTS ssci_ai_usage_daily (
         usage_key TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -157,7 +177,8 @@ export async function ensurePostgresTables(): Promise<boolean> {
         recorded_by TEXT NOT NULL DEFAULT 'Admin SSCI',
         created_at TIMESTAMP NOT NULL DEFAULT NOW()
       );
-    `);
+      `);
+    });
     globalDb.__ssciPgBootstrapped = true;
     return true;
   } catch {

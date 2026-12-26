@@ -75,9 +75,9 @@ try {
   // 1. Password length DoS cap
   const t0 = Date.now();
   const hugePw = "A".repeat(50_000);
-  const authTooLong = auth.authenticateUser("admin@ssci.id", hugePw);
+  const authTooLong = await auth.authenticateUser("admin@ssci.id", hugePw);
   assert.equal("error" in authTooLong && authTooLong.error, "invalid", "Oversized login password must fail immediately");
-  const createTooLong = auth.createAccountByAdmin({
+  const createTooLong = await auth.createAccountByAdmin({
     username: "sec.test1@ssci.id",
     name: "Sec Test",
     password: hugePw,
@@ -88,7 +88,7 @@ try {
 
   // 2. Unlock on resetAccountPassword clears BOTH acct: and IP-scoped attempt keys
   const testUser = "sec.unlock.test@ssci.id";
-  const created = auth.createAccountByAdmin({
+  const created = await auth.createAccountByAdmin({
     username: testUser,
     name: "Unlock Test",
     password: "password123",
@@ -104,12 +104,12 @@ try {
   assert.equal(auth.checkLoginRateLimit(`10.0.0.1:${testUser}`).allowed, false);
   assert.equal(auth.checkLoginRateLimit(`acct:${testUser}`, 15).allowed, false);
 
-  const resetRes = auth.resetAccountPassword(testUser, "newpassword123");
+  const resetRes = await auth.resetAccountPassword(testUser, "newpassword123");
   assert.equal(resetRes.ok, true);
   assert.equal(auth.checkLoginRateLimit(`10.0.0.1:${testUser}`).allowed, true, "IP-scoped lockout cleared on password reset");
   assert.equal(auth.checkLoginRateLimit(`acct:${testUser}`, 15).allowed, true, "Account-wide lockout cleared on password reset");
 
-  const bulkRes = auth.createAccountsBulkByAdmin([
+  const bulkRes = await auth.createAccountsBulkByAdmin([
     { username: "sec.bulk1@ssci.id", name: "Bulk Satu", password: "password123", role: "student" },
     { username: "sec.bulk2@ssci.id", name: "Bulk Dua", password: "password123", role: "admin" },
   ]);

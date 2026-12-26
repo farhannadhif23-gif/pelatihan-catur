@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   authenticateUser,
-  checkLoginRateLimit,
-  clearFailedLogins,
+  clearLoginAttempt,
   isHttpsRequest,
   isSameOriginRequest,
   MAX_PASSWORD_LENGTH,
-  recordFailedLogin,
+  reserveLoginAttempt,
   SESSION_COOKIE_NAME,
   signSessionToken,
 } from "@/lib/auth";
@@ -25,8 +24,8 @@ export async function POST(req: NextRequest) {
       rememberMe?: boolean;
     };
 
-    const username = (body.username ?? "").trim().toLowerCase();
-    const password = body.password ?? "";
+    const username = typeof body?.username === "string" ? body.username.trim().toLowerCase() : "";
+    const password = typeof body?.password === "string" ? body.password : "";
     const rememberMe = body.rememberMe !== false;
 
     if (!username || !password) {
@@ -56,8 +55,10 @@ export async function POST(req: NextRequest) {
     const ACCOUNT_MAX_ATTEMPTS = 15;
     const ACCOUNT_LOCK_WINDOW_MS = 10 * 60 * 1000;
 
-    const ipRate = checkLoginRateLimit(rateKey);
-    const acctRate = checkLoginRateLimit(accountRateKey, ACCOUNT_MAX_ATTEMPTS);
+    const ipRate = await reserveLoginAttempt(rateKey, username);
+    const acctRate = ipRate.allowed
+      ? await reserveLoginAttempt(accountRateKey, username, ACCOUNT_MAX_ATTEMPTS, ACCOUNT_LOCK_WINDOW_MS)
+      : ipRate;
     if (!ipRate.allowed || !acctRate.allowed) {
       const retryAfterSec = Math.max(ipRate.retryAfterSec, acctRate.retryAfterSec);
       return NextResponse.json(
@@ -68,7 +69,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const authResult = authenticateUser(username, password);
+    const authResult = await authenticateUser(username, password);
     if ("error" in authResult) {
       if (authResult.error === "inactive") {
         return NextResponse.json(
@@ -80,13 +81,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const remainingIp = recordFailedLogin(rateKey);
-      const remainingAcct = recordFailedLogin(
-        accountRateKey,
-        ACCOUNT_MAX_ATTEMPTS,
-        ACCOUNT_LOCK_WINDOW_MS
-      );
-      const remaining = Math.min(remainingIp, remainingAcct);
+      const remaining = Math.min(ipRate.remaining, acctRate.remaining);
       return NextResponse.json(
         {
           error:
@@ -98,9 +93,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    clearFailedLogins(rateKey);
-    clearFailedLogins(accountRateKey);
     const { token, maxAge } = signSessionToken(authResult.user, rememberMe);
+    await Promise.all([clearLoginAttempt(rateKey), clearLoginAttempt(accountRateKey)]);
 
     const isHttps = isHttpsRequest(req);
 
@@ -121,10 +115,11 @@ export async function POST(req: NextRequest) {
       expires: new Date(Date.now() + maxAge * 1000),
     });
     return res;
-  } catch {
+  } catch (error) {
+    const invalidJson = error instanceof SyntaxError;
     return NextResponse.json(
-      { error: "Permintaan login tidak valid." },
-      { status: 400 }
+      { error: invalidJson ? "Permintaan login tidak valid." : "Layanan login sedang tidak tersedia." },
+      { status: invalidJson ? 400 : 503 }
     );
   }
 }

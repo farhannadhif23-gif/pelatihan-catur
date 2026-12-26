@@ -3,6 +3,12 @@ import fs from "fs";
 import path from "path";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
+import { eq, lte, sql } from "drizzle-orm";
+import { ensurePostgresTables, getDb, isPostgresConfigured } from "@/lib/db/client";
+import { ssciLoginAttempts, ssciUsers, ssciWorkspaceState } from "@/lib/db/schema";
+import { INITIAL_CLASSES } from "@/data/curriculum";
+import { getWorkspaceStudents } from "@/lib/db/repository";
+import { makeStudentRecord } from "@/data/student-roster";
 
 export type AuthRole = "student" | "admin";
 
@@ -52,6 +58,17 @@ interface StoredAccount extends SafeAccountInfo {
   salt: string;
   passwordHash: string;
 }
+
+interface NewAccountInput {
+  username: string;
+  name: string;
+  password: string;
+  studentId?: string;
+  age?: number;
+  classId?: string;
+}
+
+type NewStudentDetails = Map<string, Pick<NewAccountInput, "age" | "classId">>;
 
 export const SESSION_COOKIE_NAME = "ssci_session";
 export const SESSION_MAX_AGE_REMEMBER = 60 * 60 * 24 * 30; // 30 days
@@ -205,6 +222,144 @@ function getAccountMap(): Map<string, StoredAccount> {
   return globalStore.__ssciAccounts;
 }
 
+function fromUserRow(row: typeof ssciUsers.$inferSelect): StoredAccount | null {
+  if (!isAllowedRole(row.role) || !row.passwordHash || !row.salt) return null;
+  return {
+    id: row.id,
+    username: row.username,
+    name: row.fullName,
+    role: row.role,
+    studentId: row.studentId ?? undefined,
+    isActive: row.isActive,
+    sessionVersion: row.sessionVersion,
+    createdAt: row.createdAt.toISOString().slice(0, 10),
+    salt: row.salt,
+    passwordHash: row.passwordHash,
+  };
+}
+
+async function requireAccountDb() {
+  const db = getDb();
+  if (!db || !(await ensurePostgresTables())) {
+    throw new Error("Penyimpanan akun produksi belum tersedia.");
+  }
+  return db;
+}
+
+function useAccountDatabase(): boolean {
+  return isPostgresConfigured() || process.env.VERCEL === "1";
+}
+
+async function findAccount(username: string): Promise<StoredAccount | undefined> {
+  if (!useAccountDatabase()) return getAccountMap().get(username);
+  const db = await requireAccountDb();
+  const [row] = await db.select().from(ssciUsers).where(eq(ssciUsers.username, username));
+  return row ? fromUserRow(row) ?? undefined : undefined;
+}
+
+async function updateAccounts<T>(
+  change: (accounts: Map<string, StoredAccount>) => T,
+  newStudents?: NewStudentDetails
+): Promise<T> {
+  if (!useAccountDatabase()) {
+    const original = getAccountMap();
+    const accounts = new Map(Array.from(original, ([username, account]) => [username, { ...account }]));
+    const result = change(accounts);
+    if (!sameAccounts(original, accounts)) {
+      saveAccountsToDisk(accounts);
+      globalStore.__ssciAccounts = accounts;
+    }
+    return result;
+  }
+
+  const db = await requireAccountDb();
+  return db.transaction(async (tx) => {
+    // Serialize account mutations, including first-admin setup and last-admin protection.
+    await tx.execute(sql`LOCK TABLE ssci_users IN SHARE ROW EXCLUSIVE MODE`);
+    const rows = await tx.select().from(ssciUsers);
+    const original = new Map<string, StoredAccount>();
+    for (const row of rows) {
+      const account = fromUserRow(row);
+      if (account) original.set(account.username, account);
+    }
+    const accounts = new Map(Array.from(original, ([username, account]) => [username, { ...account }]));
+    const result = change(accounts);
+    for (const [username, account] of original) {
+      if (!accounts.has(username)) await tx.delete(ssciUsers).where(eq(ssciUsers.id, account.id));
+    }
+    for (const [username, account] of accounts) {
+      const previous = original.get(username);
+      if (JSON.stringify(previous) === JSON.stringify(account)) continue;
+      const values = {
+        fullName: account.name,
+        role: account.role,
+        studentId: account.studentId ?? null,
+        isActive: account.isActive,
+        sessionVersion: account.sessionVersion,
+        salt: account.salt,
+        passwordHash: account.passwordHash,
+        updatedAt: new Date(),
+      };
+      if (previous) {
+        await tx.update(ssciUsers).set(values).where(eq(ssciUsers.id, previous.id));
+      } else {
+        await tx.insert(ssciUsers).values({
+          ...values, id: account.id, username, createdAt: new Date(account.createdAt),
+        });
+      }
+    }
+    if (newStudents?.size) {
+      await tx.insert(ssciWorkspaceState).values({ key: "main", payload: {} }).onConflictDoNothing();
+      const [row] = await tx.select({ payload: ssciWorkspaceState.payload })
+        .from(ssciWorkspaceState).where(eq(ssciWorkspaceState.key, "main")).for("update");
+      const workspace = row.payload as Record<string, unknown>;
+      const classes = Array.isArray(workspace.classes) && workspace.classes.length
+        ? workspace.classes : INITIAL_CLASSES;
+      const students = new Map(getWorkspaceStudents(workspace).map((student) => [student.id, student]));
+      for (const [username, details] of newStudents) {
+        const account = accounts.get(username);
+        if (!account?.studentId || students.has(account.studentId)) continue;
+        const classId = classes.find((entry) => entry.id === details.classId)?.id ?? classes[0].id;
+        students.set(account.studentId, {
+          ...makeStudentRecord(account.studentId, username, account.name, classId, 600),
+          age: Number.isInteger(details.age) && details.age! >= 5 && details.age! <= 25 ? details.age! : 9,
+          lastActive: "Baru bergabung",
+          lastActiveDate: account.createdAt,
+          aiCoachDailyLimit: typeof workspace.globalAiDailyLimit === "number" ? workspace.globalAiDailyLimit : 8,
+        });
+      }
+      await tx.update(ssciWorkspaceState)
+        .set({ payload: { ...workspace, students: [...students.values()] }, updatedAt: new Date() })
+        .where(eq(ssciWorkspaceState.key, "main"));
+    }
+    return result;
+  });
+}
+
+function sameAccounts(original: Map<string, StoredAccount>, accounts: Map<string, StoredAccount>): boolean {
+  return original.size === accounts.size &&
+    Array.from(original).every(([username, account]) =>
+      JSON.stringify(account) === JSON.stringify(accounts.get(username))
+    );
+}
+
+async function findLoginAccount(username: string, password: string) {
+  const account = await findAccount(username);
+  if (account || username !== "admin@ssci.id" || !useAccountDatabase()) return account;
+  const initialPassword = process.env.ADMIN_INITIAL_PASSWORD?.trim();
+  if (!initialPassword || initialPassword.length < 16 || initialPassword.length > MAX_PASSWORD_LENGTH) return undefined;
+  const candidate = crypto.createHash("sha256").update(password).digest();
+  const expected = crypto.createHash("sha256").update(initialPassword).digest();
+  if (!crypto.timingSafeEqual(candidate, expected)) return undefined;
+  return updateAccounts((accounts) => {
+    const existing = accounts.get(username);
+    if (existing || Array.from(accounts.values()).some((entry) => entry.role === "admin")) return existing;
+    const admin = makeBootstrapAdmin(initialPassword);
+    accounts.set(username, admin);
+    return admin;
+  });
+}
+
 function getAttemptMap(): Map<string, { count: number; resetAt: number }> {
   if (!globalStore.__ssciLoginAttempts) {
     globalStore.__ssciLoginAttempts = new Map();
@@ -274,7 +429,7 @@ export function clearFailedLogins(key: string) {
   getAttemptMap().delete(key);
 }
 
-export function clearAllFailedLoginsForUser(username: string) {
+function clearAllFailedLoginsForUser(username: string) {
   const normalized = canonicalizeUsername(username);
   const map = getAttemptMap();
   map.delete(normalized);
@@ -287,17 +442,65 @@ export function clearAllFailedLoginsForUser(username: string) {
   }
 }
 
-export function revokeUserSessions(username: string): void {
-  const normalized = canonicalizeUsername(username);
-  const map = getAccountMap();
-  const acc = map.get(normalized);
-  if (!acc) return;
-  acc.sessionVersion = (acc.sessionVersion ?? 1) + 1;
-  try {
-    saveAccountsToDisk(map);
-  } catch {
-    // Allow in-memory revocation if filesystem is read-only
+async function clearAccountLoginAttempts(username: string) {
+  if (!useAccountDatabase()) {
+    clearAllFailedLoginsForUser(username);
+    return;
   }
+  const db = await requireAccountDb();
+  await db.delete(ssciLoginAttempts).where(eq(ssciLoginAttempts.username, username));
+}
+
+export async function reserveLoginAttempt(
+  key: string,
+  username: string,
+  maxAttempts = MAX_ATTEMPTS,
+  windowMs = LOCK_WINDOW_MS
+) {
+  if (!useAccountDatabase()) {
+    const status = checkLoginRateLimit(key, maxAttempts);
+    const remaining = status.allowed ? recordFailedLogin(key, maxAttempts, windowMs) : 0;
+    return { ...status, remaining };
+  }
+
+  const db = await requireAccountDb();
+  const attemptKey = crypto.createHash("sha256").update(key).digest("hex");
+  const expiresAt = sql`CURRENT_TIMESTAMP + ${windowMs} * INTERVAL '1 millisecond'`;
+  await db.delete(ssciLoginAttempts).where(lte(ssciLoginAttempts.expiresAt, sql`CURRENT_TIMESTAMP`));
+  const [entry] = await db.insert(ssciLoginAttempts)
+    .values({ key: attemptKey, username, count: 1, expiresAt })
+    .onConflictDoUpdate({
+      target: ssciLoginAttempts.key,
+      set: { count: sql`${ssciLoginAttempts.count} + 1` },
+      setWhere: sql`${ssciLoginAttempts.count} < ${maxAttempts}`,
+    })
+    .returning({ count: ssciLoginAttempts.count });
+
+  if (entry) return { allowed: true, remaining: maxAttempts - entry.count, retryAfterSec: 0 };
+  const [locked] = await db.select({ expiresAt: ssciLoginAttempts.expiresAt })
+    .from(ssciLoginAttempts).where(eq(ssciLoginAttempts.key, attemptKey));
+  return {
+    allowed: false,
+    remaining: 0,
+    retryAfterSec: Math.max(1, Math.ceil(((locked?.expiresAt.getTime() ?? Date.now()) - Date.now()) / 1000)),
+  };
+}
+
+export async function clearLoginAttempt(key: string) {
+  if (!useAccountDatabase()) {
+    clearFailedLogins(key);
+    return;
+  }
+  const db = await requireAccountDb();
+  const attemptKey = crypto.createHash("sha256").update(key).digest("hex");
+  await db.delete(ssciLoginAttempts).where(eq(ssciLoginAttempts.key, attemptKey));
+}
+
+export async function revokeUserSessions(username: string): Promise<void> {
+  await updateAccounts((accounts) => {
+    const acc = accounts.get(canonicalizeUsername(username));
+    if (acc) acc.sessionVersion++;
+  });
 }
 
 function toSafeAccount(acc: StoredAccount): SafeAccountInfo {
@@ -321,15 +524,15 @@ function countActiveAdmins(map: Map<string, StoredAccount>): number {
   return count;
 }
 
-export function authenticateUser(
+export async function authenticateUser(
   username: string,
   password: string
-): { user: SessionUser } | { error: "inactive" | "invalid" } {
+): Promise<{ user: SessionUser } | { error: "inactive" | "invalid" }> {
   if (!password || password.length > MAX_PASSWORD_LENGTH) {
     return { error: "invalid" };
   }
   const normalized = canonicalizeUsername(username);
-  const acc = getAccountMap().get(normalized);
+  const acc = await findLoginAccount(normalized, password);
   if (!acc) return { error: "invalid" };
   if (!verifyPassword(password, acc.salt, acc.passwordHash)) {
     return { error: "invalid" };
@@ -348,16 +551,16 @@ export function authenticateUser(
   };
 }
 
-export function getAccountByUsername(username: string): SafeAccountInfo | null {
-  const acc = getAccountMap().get(canonicalizeUsername(username));
+export async function getAccountByUsername(username: string): Promise<SafeAccountInfo | null> {
+  const acc = await findAccount(canonicalizeUsername(username));
   return acc ? toSafeAccount(acc) : null;
 }
 
-export function changeOwnPassword(
+export async function changeOwnPassword(
   username: string,
   currentPassword: string,
   newPassword: string
-): { ok: true; sessionVersion: number } | { ok: false; error: string } {
+): Promise<{ ok: true; sessionVersion: number } | { ok: false; error: string }> {
   if (currentPassword.length > MAX_PASSWORD_LENGTH) {
     return { ok: false, error: "Password lama tidak sesuai." };
   }
@@ -368,35 +571,33 @@ export function changeOwnPassword(
     };
   }
   const normalized = canonicalizeUsername(username);
-  const map = getAccountMap();
-  const acc = map.get(normalized);
-  if (!acc) {
-    return { ok: false, error: "Akun tidak ditemukan." };
-  }
-  if (!verifyPassword(currentPassword, acc.salt, acc.passwordHash)) {
-    return { ok: false, error: "Password lama tidak sesuai." };
-  }
-  const { salt, hash } = hashPassword(newPassword);
-  acc.salt = salt;
-  acc.passwordHash = hash;
-  acc.sessionVersion = (acc.sessionVersion ?? 1) + 1;
-  saveAccountsToDisk(map);
-  return { ok: true, sessionVersion: acc.sessionVersion };
+  return updateAccounts((map) => {
+    const acc = map.get(normalized);
+    if (!acc) {
+      return { ok: false, error: "Akun tidak ditemukan." };
+    }
+    if (!verifyPassword(currentPassword, acc.salt, acc.passwordHash)) {
+      return { ok: false, error: "Password lama tidak sesuai." };
+    }
+    const { salt, hash } = hashPassword(newPassword);
+    acc.salt = salt;
+    acc.passwordHash = hash;
+    acc.sessionVersion = (acc.sessionVersion ?? 1) + 1;
+    return { ok: true, sessionVersion: acc.sessionVersion };
+  });
 }
 
-export function listAllAccounts(): SafeAccountInfo[] {
-  return Array.from(getAccountMap().values()).map(toSafeAccount);
+export async function listAllAccounts(): Promise<SafeAccountInfo[]> {
+  if (!useAccountDatabase()) return Array.from(getAccountMap().values()).map(toSafeAccount);
+  const db = await requireAccountDb();
+  const rows = await db.select().from(ssciUsers);
+  return rows.map(fromUserRow).filter((account) => account !== null).map(toSafeAccount);
 }
 
 function addAccountToMap(
   map: Map<string, StoredAccount>,
-  input: {
-    username: string;
-    name: string;
-    password: string;
-    role?: AuthRole;
-    studentId?: string;
-  }
+  input: NewAccountInput & { role?: AuthRole },
+  newStudents: NewStudentDetails
 ): { ok: true; user: SafeAccountInfo } | { ok: false; error: string } {
   const normalized = canonicalizeUsername(input.username);
   if (!isValidSsciUsername(normalized)) {
@@ -424,14 +625,18 @@ function addAccountToMap(
     return { ok: false, error: `Akun "${normalized}" sudah terdaftar.` };
   }
 
-  const id = `usr-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
+  const id = `usr-${crypto.randomUUID()}`;
+  const studentId = role === "student" ? (input.studentId || `stu-${crypto.randomUUID()}`) : undefined;
+  if (studentId && Array.from(map.values()).some((account) => account.studentId === studentId)) {
+    return { ok: false, error: "ID siswa sudah digunakan." };
+  }
   const { salt, hash } = hashPassword(input.password);
   const acc: StoredAccount = {
     id,
     username: normalized,
     name: input.name.trim().slice(0, 80),
     role,
-    studentId: role === "student" ? input.studentId : undefined,
+    studentId,
     salt,
     passwordHash: hash,
     isActive: true,
@@ -439,67 +644,55 @@ function addAccountToMap(
     createdAt: new Date().toISOString().slice(0, 10),
   };
   map.set(normalized, acc);
+  if (studentId) newStudents.set(normalized, { age: input.age, classId: input.classId });
   return { ok: true, user: toSafeAccount(acc) };
 }
 
-export function createAccountByAdmin(input: {
-  username: string;
-  name: string;
-  password: string;
-  role?: AuthRole;
-  studentId?: string;
-}): { ok: true; user: SafeAccountInfo } | { ok: false; error: string } {
-  const map = getAccountMap();
-  const res = addAccountToMap(map, input);
-  if (!res.ok) return res;
-  saveAccountsToDisk(map);
-  return res;
+export async function createAccountByAdmin(
+  input: NewAccountInput & { role?: AuthRole }
+): Promise<{ ok: true; user: SafeAccountInfo } | { ok: false; error: string }> {
+  const newStudents: NewStudentDetails = new Map();
+  return updateAccounts((map) => addAccountToMap(map, input, newStudents), newStudents);
 }
 
-export function createAccountsBulkByAdmin(
-  items: Array<{
-    username: string;
-    name: string;
-    password: string;
-    role?: unknown;
-    studentId?: string;
-  }>
-): { created: SafeAccountInfo[]; errors: string[] } {
-  const map = getAccountMap();
-  const created: SafeAccountInfo[] = [];
-  const errors: string[] = [];
+export async function createAccountsBulkByAdmin(
+  items: Array<NewAccountInput & { role?: unknown }>
+): Promise<{ created: SafeAccountInfo[]; errors: string[] }> {
+  const newStudents: NewStudentDetails = new Map();
+  return updateAccounts((map) => {
+    const created: SafeAccountInfo[] = [];
+    const errors: string[] = [];
 
-  for (const item of items.slice(0, 100)) {
-    if (item.role !== undefined && item.role !== "student") {
-      errors.push(
-        `${item.username}: Impor massal hanya diizinkan untuk role 'student'.`
-      );
-      continue;
+    for (const item of items.slice(0, 100)) {
+      if (item.role !== undefined && item.role !== "student") {
+        errors.push(
+          `${item.username}: Impor massal hanya diizinkan untuk role 'student'.`
+        );
+        continue;
+      }
+      const res = addAccountToMap(map, {
+        username: item.username ?? "",
+        name: item.name ?? "",
+        password: item.password ?? "",
+        role: "student",
+        studentId: item.studentId,
+        age: item.age,
+        classId: item.classId,
+      }, newStudents);
+      if (res.ok) created.push(res.user);
+      else errors.push(`${item.username}: ${res.error}`);
     }
-    const res = addAccountToMap(map, {
-      username: item.username ?? "",
-      name: item.name ?? "",
-      password: item.password ?? "",
-      role: "student",
-      studentId: item.studentId,
-    });
-    if (res.ok) created.push(res.user);
-    else errors.push(`${item.username}: ${res.error}`);
-  }
-
-  if (created.length > 0) {
-    saveAccountsToDisk(map);
-  }
-  return { created, errors };
+    return { created, errors };
+  }, newStudents);
 }
 
 /** Backward-compatible alias */
 export const createAccountByStaff = createAccountByAdmin;
 
-export function resetAccountPassword(
+export async function resetAccountPassword(
   username: string,
   newPassword: string
-): { ok: true } | { ok: false; error: string } {
+): Promise<{ ok: true } | { ok: false; error: string }> {
   if (newPassword.length < 6 || newPassword.length > MAX_PASSWORD_LENGTH) {
     return {
       ok: false,
@@ -507,63 +700,64 @@ export function resetAccountPassword(
     };
   }
   const normalized = canonicalizeUsername(username);
-  const map = getAccountMap();
-  const acc = map.get(normalized);
-  if (!acc) {
-    return { ok: false, error: "Akun tidak ditemukan." };
-  }
-  const { salt, hash } = hashPassword(newPassword);
-  acc.salt = salt;
-  acc.passwordHash = hash;
-  // Immediately invalidate all existing 30-day session cookies for this account
-  acc.sessionVersion = (acc.sessionVersion ?? 1) + 1;
-  saveAccountsToDisk(map);
-  clearAllFailedLoginsForUser(normalized);
-  return { ok: true };
+  const result = await updateAccounts<{ ok: true } | { ok: false; error: string }>((map) => {
+    const acc = map.get(normalized);
+    if (!acc) {
+      return { ok: false, error: "Akun tidak ditemukan." };
+    }
+    const { salt, hash } = hashPassword(newPassword);
+    acc.salt = salt;
+    acc.passwordHash = hash;
+    // Immediately invalidate all existing 30-day session cookies for this account
+    acc.sessionVersion = (acc.sessionVersion ?? 1) + 1;
+    return { ok: true };
+  });
+  if (result.ok) await clearAccountLoginAttempts(normalized);
+  return result;
 }
 
-export function setAccountActive(
+export async function setAccountActive(
   username: string,
   isActive: boolean
-): { ok: true; user: SafeAccountInfo } | { ok: false; error: string } {
+): Promise<{ ok: true; user: SafeAccountInfo } | { ok: false; error: string }> {
   const normalized = canonicalizeUsername(username);
-  const map = getAccountMap();
-  const acc = map.get(normalized);
-  if (!acc) {
-    return { ok: false, error: "Akun tidak ditemukan." };
-  }
-  if (!isActive && acc.role === "admin" && acc.isActive && countActiveAdmins(map) <= 1) {
-    return {
-      ok: false,
-      error: "Tidak dapat menonaktifkan Admin aktif terakhir.",
-    };
-  }
-  acc.isActive = isActive;
-  if (!isActive) {
-    acc.sessionVersion = (acc.sessionVersion ?? 1) + 1;
-  }
-  saveAccountsToDisk(map);
-  return { ok: true, user: toSafeAccount(acc) };
+  return updateAccounts((map) => {
+    const acc = map.get(normalized);
+    if (!acc) {
+      return { ok: false, error: "Akun tidak ditemukan." };
+    }
+    if (!isActive && acc.role === "admin" && acc.isActive && countActiveAdmins(map) <= 1) {
+      return {
+        ok: false,
+        error: "Tidak dapat menonaktifkan Admin aktif terakhir.",
+      };
+    }
+    acc.isActive = isActive;
+    if (!isActive) {
+      acc.sessionVersion = (acc.sessionVersion ?? 1) + 1;
+    }
+    return { ok: true, user: toSafeAccount(acc) };
+  });
 }
 
-export function deleteAccountByAdmin(
+export async function deleteAccountByAdmin(
   username: string
-): { ok: true } | { ok: false; error: string } {
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const normalized = canonicalizeUsername(username);
-  const map = getAccountMap();
-  const acc = map.get(normalized);
-  if (!acc) {
-    return { ok: false, error: "Akun tidak ditemukan." };
-  }
-  if (acc.role === "admin" && acc.isActive && countActiveAdmins(map) <= 1) {
-    return {
-      ok: false,
-      error: "Tidak dapat menghapus Admin aktif terakhir.",
-    };
-  }
-  map.delete(normalized);
-  saveAccountsToDisk(map);
-  return { ok: true };
+  return updateAccounts((map) => {
+    const acc = map.get(normalized);
+    if (!acc) {
+      return { ok: false, error: "Akun tidak ditemukan." };
+    }
+    if (acc.role === "admin" && acc.isActive && countActiveAdmins(map) <= 1) {
+      return {
+        ok: false,
+        error: "Tidak dapat menghapus Admin aktif terakhir.",
+      };
+    }
+    map.delete(normalized);
+    return { ok: true };
+  });
 }
 
 interface SessionPayload {
@@ -591,9 +785,9 @@ export function signSessionToken(
   return { token: `${encoded}.${sig}`, maxAge };
 }
 
-export function verifySessionToken(
+export async function verifySessionToken(
   token: string | undefined
-): SessionUser | null {
+): Promise<SessionUser | null> {
   if (!token) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
@@ -618,7 +812,7 @@ export function verifySessionToken(
     if (!parsed.user?.username || !parsed.user?.id) return null;
 
     // Live verification: bind session strictly to account ID + active status + sessionVersion!
-    const liveAcc = getAccountMap().get(
+    const liveAcc = await findAccount(
       canonicalizeUsername(parsed.user.username)
     );
     if (!liveAcc || !liveAcc.isActive) return null;
