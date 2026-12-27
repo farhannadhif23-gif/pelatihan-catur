@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { AppShell } from "@/components/AppShell";
 import { getServerSession } from "@/lib/auth";
 import { buildWorkspaceSnapshotForSession } from "@/lib/workspace-snapshot";
+
+export const metadata: Metadata = { title: "Coach LMS" };
 
 export default async function CoachPage() {
   const session = await getServerSession();

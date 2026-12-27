@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 import type { IncomingGameForReview } from "@/components/GameReviewView";
 import type { SessionUser } from "@/lib/auth";
+import { Button } from "@/components/ui/Button";
+import { Logo } from "@/components/ui/Logo";
 import { SsciProvider, useSsci, useSsciSyncStatus } from "@/lib/store";
 import type { WorkspaceSnapshotPayload } from "@/lib/workspace-snapshot";
 import type { Lesson, PuzzleTheme } from "@/types/ssci";
@@ -38,18 +40,18 @@ function ViewLoadingCard({ label }: { label: string }) {
     <div
       aria-busy="true"
       aria-label={`Memuat ${label}`}
-      className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-6"
+      className="space-y-4 rounded-xl border border-ssci-border bg-white p-6"
     >
       <div className="flex items-center justify-between gap-4">
-        <div className="h-5 w-44 animate-pulse rounded bg-[#efeae3]" />
-        <div className="h-4 w-24 animate-pulse rounded bg-[#f4efe8]" />
+        <div className="h-5 w-44 animate-pulse rounded bg-[var(--illust-efeae3)]" />
+        <div className="h-4 w-24 animate-pulse rounded bg-[var(--illust-f4efe8)]" />
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="h-20 animate-pulse rounded-lg bg-[#faf8f5]" />
-        <div className="h-20 animate-pulse rounded-lg bg-[#faf8f5]" />
-        <div className="h-20 animate-pulse rounded-lg bg-[#faf8f5]" />
+        <div className="h-20 animate-pulse rounded-lg bg-ssci-canvas" />
+        <div className="h-20 animate-pulse rounded-lg bg-ssci-canvas" />
+        <div className="h-20 animate-pulse rounded-lg bg-ssci-canvas" />
       </div>
-      <p className="text-xs font-medium text-[#667085]">Memuat {label}…</p>
+      <p className="text-xs font-medium text-ssci-subtle">Memuat {label}…</p>
     </div>
   );
 }
@@ -59,13 +61,13 @@ function SyncStatusBar() {
   const { syncStatus, retryWorkspaceSync } = useSsciSyncStatus();
   return (
     <>
-      <div role="status" className={syncStatus === "idle" ? "sr-only" : "mb-3 text-sm text-[#525b6c]"}>
+      <div role="status" className="mb-3 min-h-5 text-sm text-ssci-muted">
         {syncStatus === "saving" && "Menyimpan progres…"}
         {syncStatus === "saved" && "Perubahan tersimpan."}
         {syncStatus === "error" && "Perubahan belum tersimpan di server."}
       </div>
       {syncStatus === "error" && (
-        <button type="button" onClick={retryWorkspaceSync} className="mb-4 rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm font-semibold text-[#161b26]">
+        <button type="button" onClick={retryWorkspaceSync} className="mb-4 rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm font-semibold text-ssci-ink">
           Coba Simpan Lagi
         </button>
       )}
@@ -603,22 +605,23 @@ function PortalShell({
   const roleBadgeLabel = isAdmin ? "Admin Sekolah" : "Siswa SSCI";
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f7f5f2] text-[#161b26] lg:flex-row">
+    <div className="flex min-h-screen flex-col bg-ssci-bg text-ssci-ink lg:flex-row">
+      <a
+        href="#konten-utama"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold"
+      >
+        Lewati ke konten
+      </a>
       {/* Sidebar Desktop */}
-      <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-[#e4dfd8] bg-white px-4 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto">
+      <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-ssci-border bg-white px-4 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto">
         <div>
           <div className="flex items-center gap-2.5 px-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/ssci-logo.png"
-              alt="Logo Sekolah Satya Catur Indonesia"
-              className="h-9 w-9 shrink-0 object-contain"
-            />
+            <Logo size={36} />
             <div className="min-w-0">
-              <p className="font-display text-base font-extrabold leading-tight text-[#161b26]">
+              <p className="font-display text-base font-extrabold leading-tight text-ssci-ink">
                 SSCI Learn
               </p>
-              <p className="truncate text-xs text-[#667085]">
+              <p className="truncate text-xs text-ssci-subtle">
                 Sekolah Satya Catur
               </p>
             </div>
@@ -626,7 +629,7 @@ function PortalShell({
 
           {isStaff && (
             <div className="mt-6">
-              <p className="mb-1.5 px-2.5 text-xs font-semibold text-[#667085]">
+              <p className="mb-1.5 px-2.5 text-xs font-semibold text-ssci-subtle">
                 Ruang kerja staf
               </p>
               <div className="space-y-0.5">
@@ -637,10 +640,11 @@ function PortalShell({
                     onPointerDown={() => preloadPortal("admin")}
                     onMouseEnter={() => preloadPortal("admin")}
                     onFocus={() => preloadPortal("admin")}
+                    aria-current={effectiveView === "admin" ? "page" : undefined}
                     className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-sm font-semibold transition-colors ${
                       effectiveView === "admin"
-                        ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
-                        : "border-transparent text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                        ? "border-ssci-rose bg-ssci-rose-soft text-ssci-rose-ink"
+                        : "border-transparent text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
                     }`}
                   >
                     <ShieldCheck className="h-4 w-4 shrink-0" />
@@ -653,10 +657,11 @@ function PortalShell({
                   onPointerDown={() => preloadPortal("coach")}
                   onMouseEnter={() => preloadPortal("coach")}
                   onFocus={() => preloadPortal("coach")}
+                  aria-current={effectiveView === "coach" ? "page" : undefined}
                   className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-sm font-semibold transition-colors ${
                     effectiveView === "coach"
-                      ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
-                      : "border-transparent text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                      ? "border-ssci-rose bg-ssci-rose-soft text-ssci-rose-ink"
+                      : "border-transparent text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
                   }`}
                 >
                   <UserCheck className="h-4 w-4 shrink-0" />
@@ -668,10 +673,11 @@ function PortalShell({
                   onPointerDown={() => preloadPortal("student")}
                   onMouseEnter={() => preloadPortal("student")}
                   onFocus={() => preloadPortal("student")}
+                  aria-current={effectiveView === "student" ? "page" : undefined}
                   className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-sm font-semibold transition-colors ${
                     effectiveView === "student"
-                      ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
-                      : "border-transparent text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                      ? "border-ssci-rose bg-ssci-rose-soft text-ssci-rose-ink"
+                      : "border-transparent text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
                   }`}
                 >
                   <GraduationCap className="h-4 w-4 shrink-0" />
@@ -684,7 +690,7 @@ function PortalShell({
           {effectiveView === "student" && (
             <nav className="mt-6 space-y-5" aria-label="Navigasi Utama Murid">
               <div>
-                <p className="mb-1.5 px-2.5 text-xs font-semibold text-[#667085]">
+                <p className="mb-1.5 px-2.5 text-xs font-semibold text-ssci-subtle">
                   Belajar
                 </p>
                 <div className="space-y-0.5">
@@ -699,14 +705,14 @@ function PortalShell({
                       aria-current={activeTab === item.id ? "page" : undefined}
                       className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-sm font-semibold transition-colors ${
                         activeTab === item.id
-                          ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
-                          : "border-transparent text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                          ? "border-ssci-rose bg-ssci-rose-soft text-ssci-rose-ink"
+                          : "border-transparent text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
                       }`}
                     >
                       {item.icon}
                       <span className="flex-1 text-left">{item.label}</span>
                       {item.badge !== undefined && (
-                        <span className="rounded-full bg-[#c04954] px-2 py-0.5 text-xs font-bold text-white tabular-nums">
+                        <span className="rounded-full bg-ssci-rose px-2 py-0.5 text-xs font-bold text-white tabular-nums">
                           {item.badge}
                         </span>
                       )}
@@ -716,7 +722,7 @@ function PortalShell({
               </div>
 
               <div>
-                <p className="mb-1.5 px-2.5 text-xs font-semibold text-[#667085]">
+                <p className="mb-1.5 px-2.5 text-xs font-semibold text-ssci-subtle">
                   Bertanding &amp; Akun
                 </p>
                 <div className="space-y-0.5">
@@ -731,8 +737,8 @@ function PortalShell({
                       aria-current={activeTab === item.id ? "page" : undefined}
                       className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-sm font-semibold transition-colors ${
                         activeTab === item.id
-                          ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
-                          : "border-transparent text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                          ? "border-ssci-rose bg-ssci-rose-soft text-ssci-rose-ink"
+                          : "border-transparent text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
                       }`}
                     >
                       {item.icon}
@@ -745,12 +751,12 @@ function PortalShell({
           )}
         </div>
 
-        <div className="mt-6 space-y-3 border-t border-[#e4dfd8] pt-4">
+        <div className="mt-6 space-y-3 border-t border-ssci-border pt-4">
           {isStaff && effectiveView === "student" && (
             <div>
               <label
                 htmlFor="preview-student-select"
-                className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                className="mb-1 block text-xs font-semibold text-ssci-muted"
               >
                 Pratinjau sebagai siswa
               </label>
@@ -758,7 +764,7 @@ function PortalShell({
                 id="preview-student-select"
                 value={activeStudent.id}
                 onChange={(e) => setActiveStudentId(e.target.value)}
-                className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-2 text-sm font-medium text-[#161b26]"
+                className="w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-2 text-sm font-medium text-ssci-ink"
               >
                 {students.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -770,10 +776,10 @@ function PortalShell({
           )}
 
           <div className="px-1">
-            <p className="truncate text-sm font-bold text-[#161b26]">
+            <p className="truncate text-sm font-bold text-ssci-ink">
               {sessionUser.name}
             </p>
-            <p className="truncate text-xs text-[#667085]">
+            <p className="truncate text-xs text-ssci-subtle">
               {roleBadgeLabel} · @{sessionUser.username}
             </p>
           </div>
@@ -785,12 +791,12 @@ function PortalShell({
                 onClick={toggleSoundMuted}
                 aria-pressed={!soundMuted}
                 title="Efek suara papan"
-                className="flex items-center justify-center gap-1.5 rounded-md border border-[#cfc8be] bg-white py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                className="flex items-center justify-center gap-1.5 rounded-md border border-ssci-border-strong bg-white py-2 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
               >
                 {soundMuted ? (
-                  <VolumeX className="h-3.5 w-3.5 text-[#667085]" />
+                  <VolumeX className="h-3.5 w-3.5 text-ssci-subtle" />
                 ) : (
-                  <Volume2 className="h-3.5 w-3.5 text-[#c04954]" />
+                  <Volume2 className="h-3.5 w-3.5 text-ssci-rose" />
                 )}
                 SFX {soundMuted ? "Off" : "On"}
               </button>
@@ -799,11 +805,11 @@ function PortalShell({
                 onClick={toggleTtsEnabled}
                 aria-pressed={ttsEnabled}
                 title="Suara pembaca Bahasa Indonesia (TTS)"
-                className="flex items-center justify-center gap-1.5 rounded-md border border-[#cfc8be] bg-white py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                className="flex items-center justify-center gap-1.5 rounded-md border border-ssci-border-strong bg-white py-2 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
               >
                 <MessageSquare
                   className={`h-3.5 w-3.5 ${
-                    ttsEnabled ? "text-[#c04954]" : "text-[#667085]"
+                    ttsEnabled ? "text-ssci-rose" : "text-ssci-subtle"
                   }`}
                 />
                 TTS {ttsEnabled ? "On" : "Off"}
@@ -814,7 +820,7 @@ function PortalShell({
               type="button"
               onClick={handleLogout}
               disabled={loggingOut}
-              className="flex w-full items-center justify-center gap-2 rounded-md border border-[#cfc8be] bg-white py-2 text-xs font-semibold text-[#a4343f] transition-colors hover:bg-[#fdf2f3] disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-md border border-ssci-border-strong bg-white py-2 text-xs font-semibold text-ssci-rose-ink transition-colors hover:bg-ssci-rose-soft disabled:opacity-60"
             >
               <LogOut className="h-4 w-4" />
               {loggingOut ? "Keluar..." : "Keluar Akun"}
@@ -824,20 +830,15 @@ function PortalShell({
       </aside>
 
       {/* Mobile Top Header */}
-      <header className="sticky top-0 z-30 border-b border-[#e4dfd8] bg-white px-4 py-3 lg:hidden">
+      <header className="sticky top-0 z-30 border-b border-ssci-border bg-white px-4 py-3 lg:hidden">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/ssci-logo.png"
-              alt="Logo SSCI"
-              className="h-8 w-8 shrink-0 object-contain"
-            />
+            <Logo size={32} alt="Logo SSCI" />
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold leading-tight text-[#161b26]">
+              <p className="truncate text-sm font-bold leading-tight text-ssci-ink">
                 {sessionUser.name.split(" ")[0]}
               </p>
-              <p className="truncate text-xs text-[#667085]">{roleBadgeLabel}</p>
+              <p className="truncate text-xs text-ssci-subtle">{roleBadgeLabel}</p>
             </div>
           </div>
 
@@ -846,7 +847,7 @@ function PortalShell({
               <select
                 value={effectiveView}
                 onChange={(e) => setPortalView(e.target.value as PortalView)}
-                className="rounded-md border border-[#cfc8be] bg-white px-2 py-1.5 text-xs font-semibold text-[#161b26]"
+                className="rounded-md border border-ssci-border-strong bg-white px-2 py-1.5 text-xs font-semibold text-ssci-ink"
                 aria-label="Pilih tampilan portal"
               >
                 {isAdmin && <option value="admin">Admin</option>}
@@ -857,20 +858,20 @@ function PortalShell({
             <button
               type="button"
               onClick={toggleSoundMuted}
-              className="flex h-10 w-10 items-center justify-center rounded-md border border-[#cfc8be] bg-white text-[#525b6c]"
+              className="flex h-10 w-10 items-center justify-center rounded-md border border-ssci-border-strong bg-white text-ssci-muted"
               aria-label={soundMuted ? "Aktifkan suara papan" : "Bisukan suara papan"}
             >
               {soundMuted ? (
                 <VolumeX className="h-4 w-4" />
               ) : (
-                <Volume2 className="h-4 w-4 text-[#c04954]" />
+                <Volume2 className="h-4 w-4 text-ssci-rose" />
               )}
             </button>
             <button
               type="button"
               onClick={handleLogout}
               disabled={loggingOut}
-              className="flex h-10 w-10 items-center justify-center rounded-md bg-[#c04954] text-white"
+              className="flex h-10 w-10 items-center justify-center rounded-md bg-ssci-rose text-white"
               aria-label="Keluar Akun"
               title="Keluar Akun"
             >
@@ -881,10 +882,10 @@ function PortalShell({
 
         {/* Mobile staff student preview switcher */}
         {isStaff && effectiveView === "student" && (
-          <div className="mt-2 flex items-center gap-2 border-t border-[#eee9e2] pt-2">
+          <div className="mt-2 flex items-center gap-2 border-t border-ssci-border pt-2">
             <label
               htmlFor="mobile-preview-student"
-              className="shrink-0 text-xs font-semibold text-[#525b6c]"
+              className="shrink-0 text-xs font-semibold text-ssci-muted"
             >
               Siswa:
             </label>
@@ -892,7 +893,7 @@ function PortalShell({
               id="mobile-preview-student"
               value={activeStudent.id}
               onChange={(e) => setActiveStudentId(e.target.value)}
-              className="w-full rounded-md border border-[#cfc8be] bg-[#faf8f5] px-2.5 py-1.5 text-xs font-semibold text-[#161b26]"
+              className="w-full rounded-md border border-ssci-border-strong bg-ssci-canvas px-2.5 py-1.5 text-xs font-semibold text-ssci-ink"
             >
               {students.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -905,7 +906,7 @@ function PortalShell({
 
         {/* Mobile sub-tab switcher pills for grouped bottom tabs */}
         {effectiveView === "student" && isLatihanGroup && (
-          <div className="mt-2.5 flex gap-1.5 border-t border-[#eee9e2] pt-2.5">
+          <div className="mt-2.5 flex gap-1.5 border-t border-ssci-border pt-2.5">
             {(
               [
                 { id: "puzzles", label: "Taktik & Rush" },
@@ -920,13 +921,14 @@ function PortalShell({
               <button
                 key={sub.id}
                 type="button"
+                aria-pressed={activeTab === sub.id}
                 onClick={() => setActiveTab(sub.id)}
                 onPointerDown={() => preloadTab(sub.id)}
                 onTouchStart={() => preloadTab(sub.id)}
-                className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`min-h-11 flex-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                   activeTab === sub.id
-                    ? "bg-[#c04954] text-white"
-                    : "border border-[#e4dfd8] bg-[#faf8f5] text-[#525b6c]"
+                    ? "bg-ssci-rose text-white"
+                    : "border border-ssci-border bg-ssci-canvas text-ssci-muted"
                 }`}
               >
                 {sub.label}
@@ -936,7 +938,7 @@ function PortalShell({
         )}
 
         {effectiveView === "student" && isPlayGroup && (
-          <div className="mt-2.5 flex gap-1.5 border-t border-[#eee9e2] pt-2.5">
+          <div className="mt-2.5 flex gap-1.5 border-t border-ssci-border pt-2.5">
             {(
               [
                 { id: "practice", label: "Lawan Bot" },
@@ -946,13 +948,14 @@ function PortalShell({
               <button
                 key={sub.id}
                 type="button"
+                aria-pressed={activeTab === sub.id}
                 onClick={() => setActiveTab(sub.id)}
                 onPointerDown={() => preloadTab(sub.id)}
                 onTouchStart={() => preloadTab(sub.id)}
-                className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`min-h-11 flex-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                   activeTab === sub.id
-                    ? "bg-[#c04954] text-white"
-                    : "border border-[#e4dfd8] bg-[#faf8f5] text-[#525b6c]"
+                    ? "bg-ssci-rose text-white"
+                    : "border border-ssci-border bg-ssci-canvas text-ssci-muted"
                 }`}
               >
                 {sub.label}
@@ -963,14 +966,14 @@ function PortalShell({
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-9 lg:py-8 lg:pb-12">
+      <main id="konten-utama" className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-9 lg:py-8 lg:pb-12">
         <div className="mx-auto max-w-6xl">
           <SyncStatusBar />
           {!workspaceReady ? (
             workspaceLoadFailed ? (
-              <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+              <div className="rounded-xl border border-ssci-border bg-white p-5">
                 <p role="alert">Data portal belum berhasil dimuat.</p>
-                <button type="button" onClick={retryWorkspaceLoad} className="mt-3 rounded-md bg-[#a73a44] px-4 py-2 text-sm font-semibold text-white">Muat Ulang Data</button>
+                <button type="button" onClick={retryWorkspaceLoad} className="mt-3 rounded-md bg-ssci-rose-hover px-4 py-2 text-sm font-semibold text-white">Muat Ulang Data</button>
               </div>
             ) : <ViewLoadingCard label="data portal" />
           ) : <>
@@ -989,14 +992,12 @@ function PortalShell({
                 >
                   LMS Kelas
                 </button>
-                <button
-                  type="button"
+                <Button
                   onClick={() => setPortalView("admin")}
                   onMouseEnter={() => preloadPortal("admin")}
-                  className="rounded-md bg-[#c04954] px-2.5 py-1 font-semibold text-white hover:bg-[#a73a44]"
                 >
                   Kembali ke Panel Admin
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -1047,6 +1048,7 @@ function PortalShell({
                 incomingGame={incomingReviewGame}
                 onClearIncoming={handleClearIncoming}
                 onOpenSrs={handleOpenSrs}
+                active={effectiveView === "student" && activeTab === "review"}
               />
             </div>
           )}
@@ -1093,7 +1095,7 @@ function PortalShell({
       {effectiveView === "student" && (
         <nav
           aria-label="Navigasi bawah mobile"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#e4dfd8] bg-white lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-ssci-border bg-white lg:hidden"
         >
           {(
             [
@@ -1151,14 +1153,14 @@ function PortalShell({
               aria-current={item.active ? "page" : undefined}
               className={`relative flex min-h-[54px] flex-col items-center justify-center gap-0.5 px-1 text-xs font-semibold transition-colors ${
                 item.active
-                  ? "text-[#a4343f]"
-                  : "text-[#525b6c] hover:text-[#161b26]"
+                  ? "text-ssci-rose-ink"
+                  : "text-ssci-muted hover:text-ssci-ink"
               }`}
             >
               {item.icon}
               <span className="truncate max-w-full">{item.label}</span>
               {"badge" in item && item.badge !== undefined && (
-                <span className="absolute right-2 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#c04954] px-1 text-xs font-bold leading-none text-white tabular-nums">
+                <span className="absolute right-2 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-ssci-rose px-1 text-xs font-bold leading-none text-white tabular-nums">
                   {item.badge > 9 ? "9+" : item.badge}
                 </span>
               )}

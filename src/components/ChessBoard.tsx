@@ -18,27 +18,27 @@ export const BOARD_THEME_PALETTES: Record<
 > = {
   wood: {
     label: "Kayu Turnamen",
-    light: "#f0e4d2",
-    dark: "#9c7252",
-    frame: "#2b2420",
-    coordOnLight: "#6e4e37",
-    coordOnDark: "#f8efe3",
+    light: "var(--illust-f0e4d2)",
+    dark: "var(--illust-9c7252)",
+    frame: "var(--illust-2b2420)",
+    coordOnLight: "var(--illust-6e4e37)",
+    coordOnDark: "var(--illust-f8efe3)",
   },
   green: {
     label: "Hijau Klub",
-    light: "#eeeed2",
-    dark: "#658f4d",
-    frame: "#263322",
-    coordOnLight: "#446334",
-    coordOnDark: "#f4f6e8",
+    light: "var(--illust-eeeed2)",
+    dark: "var(--illust-658f4d)",
+    frame: "var(--illust-263322)",
+    coordOnLight: "var(--illust-446334)",
+    coordOnDark: "var(--illust-f4f6e8)",
   },
   blue: {
     label: "Biru Akademi",
-    light: "#e6edf5",
-    dark: "#5c7fa3",
-    frame: "#1d2938",
-    coordOnLight: "#3b5672",
-    coordOnDark: "#f1f5f9",
+    light: "var(--illust-e6edf5)",
+    dark: "var(--illust-5c7fa3)",
+    frame: "var(--illust-1d2938)",
+    coordOnLight: "var(--illust-3b5672)",
+    coordOnDark: "var(--illust-f1f5f9)",
   },
 };
 
@@ -70,18 +70,18 @@ const PIECE_NAMES: Record<PieceSymbol, string> = {
 };
 
 const ARROW_COLORS: Record<NonNullable<BoardArrow["color"]>, string> = {
-  green: "#059669",
-  orange: "#ea580c",
-  red: "#e11d48",
-  blue: "#2563eb",
-  yellow: "#d97706",
+  green: "var(--illust-059669)",
+  orange: "var(--illust-ea580c)",
+  red: "var(--illust-e11d48)",
+  blue: "var(--illust-2563eb)",
+  yellow: "var(--illust-d97706)",
 };
 
 const HIGHLIGHT_CLASSES: Record<BoardHighlight["color"], string> = {
-  green: "bg-emerald-500/35 shadow-[inset_0_0_0_3px_#059669]",
-  yellow: "bg-amber-300/45 shadow-[inset_0_0_0_3px_#d97706]",
-  red: "bg-rose-500/40 shadow-[inset_0_0_0_3px_#e11d48]",
-  blue: "bg-sky-500/35 shadow-[inset_0_0_0_3px_#2563eb]",
+  green: "bg-emerald-500/35 shadow-[inset_0_0_0_3px_var(--illust-059669)]",
+  yellow: "bg-amber-300/45 shadow-[inset_0_0_0_3px_var(--illust-d97706)]",
+  red: "bg-rose-500/40 shadow-[inset_0_0_0_3px_var(--illust-e11d48)]",
+  blue: "bg-sky-500/35 shadow-[inset_0_0_0_3px_var(--illust-2563eb)]",
 };
 
 // Props are two short strings, so memo skips the 32 piece SVGs on every unrelated re-render
@@ -93,9 +93,9 @@ export const PieceSvg = React.memo(function PieceSvg({
   type: PieceSymbol;
   color: Color;
 }) {
-  const fill = color === "w" ? "#ffffff" : "#1e293b";
-  const stroke = "#0f172a";
-  const detail = color === "w" ? "#0f172a" : "#cbd5e1";
+  const fill = color === "w" ? "var(--illust-ffffff)" : "var(--illust-1e293b)";
+  const stroke = "var(--illust-0f172a)";
+  const detail = color === "w" ? "var(--illust-0f172a)" : "var(--illust-cbd5e1)";
 
   return (
     <svg
@@ -415,8 +415,12 @@ export const ChessBoard = React.memo(function ChessBoard({
         const labelOnLight = isWhiteAdvantage;
         return (
           <div
-            className="relative flex w-7 shrink-0 flex-col overflow-hidden rounded-lg border border-[#cfc8be]"
-            style={{ backgroundColor: topIsWhite ? "#1e2430" : "#f5f2ed" }}
+            className="relative flex w-7 shrink-0 flex-col overflow-hidden rounded-lg border border-ssci-border-strong"
+            style={{ backgroundColor: topIsWhite ? "var(--illust-1e2430)" : "var(--illust-f5f2ed)" }}
+            role="meter"
+            aria-valuemin={-900}
+            aria-valuemax={900}
+            aria-valuenow={Math.max(-900, Math.min(900, evalCp ?? 0))}
             title={`Evaluasi Mesin: ${evalLabel} (${isWhiteAdvantage ? "Putih unggul" : "Hitam unggul"})`}
             aria-label={`Eval bar ${evalLabel}`}
           >
@@ -424,19 +428,19 @@ export const ChessBoard = React.memo(function ChessBoard({
               className="w-full transition-[height] duration-300"
               style={{
                 height: `${topHeightPct}%`,
-                backgroundColor: topIsWhite ? "#f5f2ed" : "#1e2430",
+                backgroundColor: topIsWhite ? "var(--illust-f5f2ed)" : "var(--illust-1e2430)",
               }}
             />
             <div
               className="w-full flex-1"
               style={{
-                backgroundColor: topIsWhite ? "#1e2430" : "#f5f2ed",
+                backgroundColor: topIsWhite ? "var(--illust-1e2430)" : "var(--illust-f5f2ed)",
               }}
             />
             <span
               className={`pointer-events-none absolute left-1/2 -translate-x-1/2 font-mono text-[9px] font-bold tabular-nums ${
                 labelAtTop ? "top-1.5" : "bottom-1.5"
-              } ${labelOnLight ? "text-[#161b26]" : "text-white"}`}
+              } ${labelOnLight ? "text-ssci-ink" : "text-white"}`}
             >
               {evalLabel}
             </span>
@@ -452,7 +456,7 @@ export const ChessBoard = React.memo(function ChessBoard({
         {fenError && (
           <div
             role="alert"
-            className="absolute inset-x-3 top-3 z-50 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-xs font-semibold text-[#b42318] shadow-sm"
+            className="absolute inset-x-3 top-3 z-50 rounded-md border border-ssci-danger-border bg-ssci-danger-soft px-3 py-2 text-xs font-semibold text-ssci-danger shadow-sm"
           >
             {fenError}
           </div>
@@ -478,6 +482,7 @@ export const ChessBoard = React.memo(function ChessBoard({
                   <button
                     key={sq}
                     type="button"
+                    data-chess-square=""
                     ref={(element) => {
                       if (element) squares.current[sq] = element;
                       else delete squares.current[sq];
@@ -496,7 +501,7 @@ export const ChessBoard = React.memo(function ChessBoard({
                       }
                       setDragFrom(null);
                     }}
-                    className="relative box-border flex items-center justify-center overflow-hidden p-0 transition-colors focus-visible:z-30 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#c04954]"
+                    className="relative box-border flex items-center justify-center overflow-hidden p-0 transition-colors focus-visible:z-30 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ssci-rose"
                     style={{
                       backgroundColor: isLight ? palette.light : palette.dark,
                     }}
@@ -505,7 +510,7 @@ export const ChessBoard = React.memo(function ChessBoard({
                   >
                     {/* Last move tint */}
                     {isLast && (
-                      <span className="pointer-events-none absolute inset-0 bg-[#fde047]/45" />
+                      <span className="pointer-events-none absolute inset-0 bg-[var(--illust-fde047)]/45" />
                     )}
 
                     {/* Custom lesson/coach highlight */}
@@ -517,7 +522,7 @@ export const ChessBoard = React.memo(function ChessBoard({
 
                     {/* Selected square */}
                     {isSelected && (
-                      <span className="pointer-events-none absolute inset-0 bg-[#fde047]/55 shadow-[inset_0_0_0_3px_#0f172a]" />
+                      <span className="pointer-events-none absolute inset-0 bg-[var(--illust-fde047)]/55 shadow-[inset_0_0_0_3px_var(--illust-0f172a)]" />
                     )}
 
                     {/* Check alert glow */}
@@ -571,10 +576,10 @@ export const ChessBoard = React.memo(function ChessBoard({
                     {/* Legal move indicator */}
                     {isTarget && !isCaptureTarget && (
                       // unslop-anything-ignore status-dot
-                      <span className="pointer-events-none relative z-20 h-3.5 w-3.5 rounded-full bg-[#161b26]/30" />
+                      <span className="pointer-events-none relative z-20 h-3.5 w-3.5 rounded-full bg-ssci-ink/30" />
                     )}
                     {isTarget && isCaptureTarget && (
-                      <span className="pointer-events-none absolute inset-1.5 z-20 rounded-full border-[4px] border-[#0f172a]/40" />
+                      <span className="pointer-events-none absolute inset-1.5 z-20 rounded-full border-[4px] border-ssci-ink/40" />
                     )}
                   </button>
                 );
@@ -636,7 +641,7 @@ export const ChessBoard = React.memo(function ChessBoard({
           {pendingPromotion && (
             <ModalSurface label="Pilih Promosi Pion" onDismiss={() => setPendingPromotion(null)} className="max-w-xs">
               <div className="p-4">
-                <p className="mb-3 text-center text-sm font-bold text-[#161b26]">
+                <p className="mb-3 text-center text-sm font-bold text-ssci-ink">
                   Pilih Promosi Pion
                 </p>
                 <div className="flex flex-wrap justify-center gap-2">
@@ -650,7 +655,7 @@ export const ChessBoard = React.memo(function ChessBoard({
                         onMoveRef.current?.(pendingPromotion.from, pendingPromotion.to, promo);
                         setPendingPromotion(null);
                       }}
-                      className="flex h-14 w-14 items-center justify-center rounded-lg border border-[#cfc8be] bg-[#f7f5f2] transition-colors hover:border-[#c04954] hover:bg-[#fdf2f3]"
+                      className="flex h-14 w-14 items-center justify-center rounded-lg border border-ssci-border-strong bg-ssci-bg transition-colors hover:border-ssci-rose hover:bg-ssci-rose-soft"
                     >
                       <PieceSvg type={promo} color={pendingPromotion.color} />
                     </button>

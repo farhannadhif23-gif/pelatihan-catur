@@ -47,13 +47,13 @@ export function LandingMiniPuzzle() {
   }
 
   return (
-    <div className="rounded-xl border border-[#e4dfd8] bg-white p-4 shadow-[0_18px_40px_-24px_rgba(22,27,38,0.35)] sm:p-5">
+    <div className="rounded-xl border border-ssci-border bg-white p-4 shadow-[0_18px_40px_-24px_rgba(22,27,38,0.35)] sm:p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
-          <p className="font-display text-sm font-bold text-[#161b26]">
+          <p className="font-display text-sm font-bold text-ssci-ink">
             Skakmat dalam satu langkah
           </p>
-          <p className="text-[13px] text-[#525b6c]">
+          <p className="text-[13px] text-ssci-muted">
             Pilih benteng putih, lalu pilih petak tujuannya.
           </p>
         </div>
@@ -61,7 +61,7 @@ export function LandingMiniPuzzle() {
           <button
             type="button"
             onClick={reset}
-            className="inline-flex min-h-9 items-center gap-1 rounded-md border border-[#cfc8be] bg-white px-2.5 py-1 text-[13px] font-semibold text-[#161b26] transition-colors duration-200 hover:bg-[#f1ede8]"
+            className="inline-flex min-h-9 items-center gap-1 rounded-md border border-ssci-border-strong bg-white px-2.5 py-1 text-[13px] font-semibold text-ssci-ink transition-colors duration-200 hover:bg-ssci-subtle-bg"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Ulangi
@@ -84,8 +84,8 @@ export function LandingMiniPuzzle() {
       <div
         className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors duration-200 ${
           solved
-            ? "border-[#bfe6d2] bg-[#edf8f2] text-[#176644]"
-            : "border-[#e4dfd8] bg-[#faf8f5] text-[#525b6c]"
+            ? "border-ssci-success-border bg-ssci-success-soft text-ssci-success"
+            : "border-ssci-border bg-ssci-canvas text-ssci-muted"
         }`}
       >
         <span role="status" className="inline-flex min-h-9 items-center gap-1.5">
@@ -95,7 +95,7 @@ export function LandingMiniPuzzle() {
         {solved && (
           <Link
             href="/login?next=%2Flearn%3Ftab%3Dpuzzles"
-            className="shrink-0 font-bold text-[#a4343f] underline-offset-4 transition-colors duration-200 hover:underline"
+            className="shrink-0 font-bold text-ssci-rose-ink underline-offset-4 transition-colors duration-200 hover:underline"
           >
             Masuk untuk lanjut →
           </Link>

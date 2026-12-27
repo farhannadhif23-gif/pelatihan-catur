@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Rotate3D, Sun, Sunset, Moon, ArrowUpRight, Volume2, VolumeX } from "lucide-react";
 import { BotAvatar } from "@/components/BotAvatar";
+import { Logo } from "@/components/ui/Logo";
 import { PipoMascot } from "@/components/PipoMascot";
 import type { FocusKey, LightingKey } from "@/lib/landing-3d-engine";
 import type { BotAvatarKey } from "@/types/ssci";
@@ -231,12 +232,7 @@ export function LandingPage3DClient({
       <header className={`wf-nav ${scrolled ? "is-scrolled" : ""}`}>
         <div className="wf-nav-inner flex items-center justify-between gap-4">
           <Link href="/" className="inline-flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/ssci-logo.png"
-              alt="Logo Sekolah Satya Catur Indonesia"
-              className="h-10 w-10 rounded-full bg-white/80 object-contain p-0.5 shadow-sm"
-            />
+            <Logo size={40} className="rounded-full bg-white/80 p-0.5 shadow-sm" />
             <span className="flex flex-col leading-tight">
               <span className="font-display text-[1.06rem] font-extrabold tracking-tight text-[var(--wf-ink)]">
                 SSCI Learn
@@ -247,7 +243,7 @@ export function LandingPage3DClient({
             </span>
           </Link>
 
-          <nav className="hidden items-center gap-8 md:flex" aria-label="Navigasi utama">
+          <nav className="flex items-center gap-3 md:gap-8" aria-label="Navigasi utama">
             <a
               href="#kurikulum"
               className="text-sm font-semibold text-[var(--wf-ink)]/80 transition-colors hover:text-[var(--wf-accent)]"
@@ -270,7 +266,7 @@ export function LandingPage3DClient({
 
           <Link
             href="/login"
-            className="inline-flex min-h-10 items-center justify-center rounded-full border border-white/90 bg-white/90 px-6 text-sm font-bold text-[#281812] shadow-[0_8px_24px_rgba(48,25,16,0.09)] transition-[transform,background-color,box-shadow] hover:-translate-y-0.5 hover:bg-white hover:shadow-[0_12px_28px_rgba(48,25,16,0.14)]"
+            className="inline-flex min-h-10 items-center justify-center rounded-full border border-white/90 bg-white/90 px-6 text-sm font-bold text-[var(--illust-281812)] shadow-[0_8px_24px_rgba(48,25,16,0.09)] transition-[transform,background-color,box-shadow] hover:-translate-y-0.5 hover:bg-white hover:shadow-[0_12px_28px_rgba(48,25,16,0.14)]"
           >
             Masuk <ArrowUpRight size={16} className="ml-2" />
           </Link>
@@ -433,11 +429,11 @@ export function LandingPage3DClient({
                 {featuredBots.map((bot) => (
                   <li
                     key={bot.id}
-                    className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/75 px-3 py-1.5 text-xs font-semibold text-[#281812] shadow-sm"
+                    className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/75 px-3 py-1.5 text-xs font-semibold text-[var(--illust-281812)] shadow-sm"
                   >
                     <BotAvatar avatarKey={bot.avatarKey} accentColor={bot.accentColor} size={24} />
                     <span>{bot.name.replace(" (Levy Rozman)", "")}</span>
-                    <span className="font-extrabold text-[#a4343f] tabular-nums">{bot.elo}</span>
+                    <span className="font-extrabold text-ssci-rose-ink tabular-nums">{bot.elo}</span>
                   </li>
                 ))}
               </ul>
@@ -465,7 +461,7 @@ export function LandingPage3DClient({
           </div>
 
           <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--wf-glass-border)] pt-6 text-[13px] text-[var(--wf-cocoa)]">
-            <p>© 2026 Sekolah Satya Catur Indonesia</p>
+            <p>© {new Date().getFullYear()} Sekolah Satya Catur Indonesia</p>
             <Link
               href="/login"
               className="font-bold text-[var(--wf-accent)] underline-offset-4 transition-colors hover:underline"

@@ -17,10 +17,22 @@ const figtree = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "SSCI Learn — Sekolah Satya Catur Indonesia",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  title: {
+    default: "SSCI Learn — Sekolah Satya Catur Indonesia",
+    template: "%s — SSCI Learn",
+  },
   description:
     "Platform pembelajaran catur digital interaktif untuk materi, taktik, sparring AI Stockfish 6 level, analisis partai PGN, latihan ulang SRS, visi papan, dan monitoring kelas SSCI.",
   manifest: "/manifest.json",
+  openGraph: {
+    title: "SSCI Learn — Sekolah Satya Catur Indonesia",
+    description:
+      "Platform pembelajaran catur digital interaktif untuk materi, taktik, sparring AI Stockfish, analisis partai, dan monitoring kelas SSCI.",
+    locale: "id_ID",
+    type: "website",
+    siteName: "SSCI Learn",
+  },
 };
 
 export const viewport: Viewport = {
@@ -34,7 +46,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id" className={figtree.variable}>
-      <body className="min-h-screen bg-[#f7f5f2] font-sans text-[#161b26] antialiased">
+      <body className="min-h-screen bg-ssci-bg font-sans text-ssci-ink antialiased">
         {children}
       </body>
     </html>

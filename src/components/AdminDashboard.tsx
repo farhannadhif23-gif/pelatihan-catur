@@ -30,6 +30,7 @@ import {
   Zap,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Button } from "@/components/ui/Button";
 import { paginateRows, pageCount, SEARCH_DEBOUNCE_MS } from "@/lib/table-page";
 
 const loadAdminAttendanceSppView = () =>
@@ -39,7 +40,7 @@ const loadAdminAttendanceSppView = () =>
 
 const AdminAttendanceSppView = dynamic(loadAdminAttendanceSppView, {
   loading: () => (
-    <div className="rounded-xl border border-[#e4dfd8] bg-white p-6 text-sm text-[#525b6c]">
+    <div className="rounded-xl border border-ssci-border bg-white p-6 text-sm text-ssci-muted">
       Memuat Absensi &amp; Kuota SPP…
     </div>
   ),
@@ -52,12 +53,13 @@ const loadAdminPuzzleBuilder = () =>
 
 const AdminPuzzleBuilder = dynamic(loadAdminPuzzleBuilder, {
   loading: () => (
-    <div className="rounded-xl border border-[#e4dfd8] bg-white p-6 text-sm text-[#525b6c]">
+    <div className="rounded-xl border border-ssci-border bg-white p-6 text-sm text-ssci-muted">
       Memuat editor Puzzle Builder...
     </div>
   ),
 });
 import type { AuthRole, SafeAccountInfo, SessionUser } from "@/lib/auth";
+import { formatTanggalId } from "@/lib/format-tanggal";
 import { sanitizeCsvCell, todayWibIso } from "@/lib/security";
 import { useSsci, useSsciPuzzleAudit } from "@/lib/store";
 import {
@@ -735,12 +737,12 @@ export function AdminDashboard({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 border-b border-[#e4dfd8] pb-5 md:flex-row md:items-end md:justify-between">
+      <div className="flex flex-col gap-4 border-b border-ssci-border pb-5 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#161b26] sm:text-3xl">
+          <h1 className="font-display text-2xl font-extrabold text-ssci-ink sm:text-3xl">
             Panel Admin Sekolah SSCI
           </h1>
-          <p className="mt-1 text-sm text-[#525b6c]">
+          <p className="mt-1 text-sm text-ssci-muted">
             Kelola akun siswa, kelas dan profil pelatih, kurikulum, kuota AI Coach, serta cadangan data ({sessionUser.name}).
           </p>
         </div>
@@ -748,7 +750,7 @@ export function AdminDashboard({
         <button
           type="button"
           onClick={onOpenCoachLms}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-[#cfc8be] bg-white px-4 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-ssci-border-strong bg-white px-4 py-2 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
         >
           <BookOpen className="h-4 w-4" />
           Buka Coach LMS &amp; Editor Papan
@@ -775,8 +777,8 @@ export function AdminDashboard({
               onFocus={preloadTabChunk}
               className={`inline-flex min-h-[38px] items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
                 tab === t.id
-                  ? "border-[#c04954] bg-[#c04954] text-white"
-                  : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                  ? "border-ssci-rose bg-ssci-rose text-white"
+                  : "border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
               }`}
             >
               {t.icon}
@@ -792,8 +794,8 @@ export function AdminDashboard({
           role={statusBanner.type === "ok" ? "status" : "alert"}
           className={`flex items-center gap-2.5 rounded-md border px-4 py-3 text-xs font-semibold ${
             statusBanner.type === "ok"
-              ? "border-[#bfe6d2] bg-[#edf8f2] text-[#176644]"
-              : "border-[#fecdca] bg-[#fef3f2] text-[#b42318]"
+              ? "border-ssci-success-border bg-ssci-success-soft text-ssci-success"
+              : "border-ssci-danger-border bg-ssci-danger-soft text-ssci-danger"
           }`}
         >
           {statusBanner.type === "ok" ? (
@@ -810,44 +812,44 @@ export function AdminDashboard({
         <div className="space-y-6">
           <section
             aria-label="Ringkasan data sekolah"
-            className="grid grid-cols-2 overflow-hidden rounded-xl border border-[#e4dfd8] bg-white sm:grid-cols-4"
+            className="grid grid-cols-2 overflow-hidden rounded-xl border border-ssci-border bg-white sm:grid-cols-4"
           >
-            <div className="border-b border-r border-[#e4dfd8] p-4 sm:border-b-0">
-              <p className="text-xs text-[#667085]">Akun aktif</p>
-              <p className="mt-1 font-display text-2xl font-extrabold text-[#161b26] tabular-nums">
+            <div className="border-b border-r border-ssci-border p-4 sm:border-b-0">
+              <p className="text-xs text-ssci-subtle">Akun aktif</p>
+              <p className="mt-1 font-display text-2xl font-extrabold text-ssci-ink tabular-nums">
                 {activeStudentsCount}
               </p>
-              <p className="mt-0.5 text-xs text-[#525b6c] tabular-nums">
+              <p className="mt-0.5 text-xs text-ssci-muted tabular-nums">
                 Siswa · {activeCoachesCount} Pelatih · {accounts.length} total
               </p>
             </div>
 
-            <div className="border-b border-[#e4dfd8] p-4 sm:border-b-0 sm:border-r">
-              <p className="text-xs text-[#667085]">Kelas berjalan</p>
-              <p className="mt-1 font-display text-2xl font-extrabold text-[#161b26] tabular-nums">
+            <div className="border-b border-ssci-border p-4 sm:border-b-0 sm:border-r">
+              <p className="text-xs text-ssci-subtle">Kelas berjalan</p>
+              <p className="mt-1 font-display text-2xl font-extrabold text-ssci-ink tabular-nums">
                 {classes.length}
               </p>
-              <p className="mt-0.5 text-xs text-[#525b6c] tabular-nums">
+              <p className="mt-0.5 text-xs text-ssci-muted tabular-nums">
                 {assignments.length} paket PR aktif
               </p>
             </div>
 
-            <div className="border-r border-[#e4dfd8] p-4">
-              <p className="text-xs text-[#667085]">Bank konten SSCI</p>
-              <p className="mt-1 font-display text-2xl font-extrabold text-[#161b26] tabular-nums">
+            <div className="border-r border-ssci-border p-4">
+              <p className="text-xs text-ssci-subtle">Bank konten SSCI</p>
+              <p className="mt-1 font-display text-2xl font-extrabold text-ssci-ink tabular-nums">
                 {lessons.length + puzzles.length}
               </p>
-              <p className="mt-0.5 text-xs text-[#525b6c] tabular-nums">
+              <p className="mt-0.5 text-xs text-ssci-muted tabular-nums">
                 {lessons.length} materi · {puzzles.length} puzzle
               </p>
             </div>
 
             <div className="p-4">
-              <p className="text-xs text-[#667085]">Kuota AI hari ini</p>
-              <p className="mt-1 font-display text-2xl font-extrabold text-[#161b26] tabular-nums">
+              <p className="text-xs text-ssci-subtle">Kuota AI hari ini</p>
+              <p className="mt-1 font-display text-2xl font-extrabold text-ssci-ink tabular-nums">
                 {totalAiUsedToday}
               </p>
-              <p className="mt-0.5 text-xs text-[#525b6c] tabular-nums">
+              <p className="mt-0.5 text-xs text-ssci-muted tabular-nums">
                 Batas per siswa: {globalAiDailyLimit}x/hari
               </p>
             </div>
@@ -855,22 +857,22 @@ export function AdminDashboard({
 
           <div className="grid items-start gap-6 lg:grid-cols-[1.3fr_1fr]">
             {/* Class summary table */}
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+            <div className="rounded-xl border border-ssci-border bg-white p-5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-base font-bold text-[#161b26]">
+                <h2 className="font-display text-base font-bold text-ssci-ink">
                   Ringkasan performa per kelas
                 </h2>
                 <button
                   type="button"
                   onClick={exportAllStudentsCsv}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3 py-1.5 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Export CSV
                 </button>
               </div>
 
-              <div className="mt-3 divide-y divide-[#e4dfd8]">
+              <div className="mt-3 divide-y divide-ssci-border">
                 {classes.map((cls) => {
                   const members = students.filter((s) => s.classId === cls.id);
                   const avgRating =
@@ -891,10 +893,10 @@ export function AdminDashboard({
                       className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
                     >
                       <div>
-                        <p className="text-sm font-bold text-[#161b26]">
+                        <p className="text-sm font-bold text-ssci-ink">
                           {cls.name}
                         </p>
-                        <p className="text-xs text-[#667085]">
+                        <p className="text-xs text-ssci-subtle">
                           {cls.coachName} · {cls.schedule} · {cls.level}
                         </p>
                       </div>
@@ -905,7 +907,7 @@ export function AdminDashboard({
                         <span className="notation-chip">
                           ELO {avgRating}
                         </span>
-                        <span className="font-mono text-[#176644]">
+                        <span className="font-mono text-ssci-success">
                           {totalWeeklyXp} XP/mgg
                         </span>
                       </div>
@@ -916,25 +918,25 @@ export function AdminDashboard({
             </div>
 
             {/* Latest Audit Logs */}
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-              <h2 className="font-display text-base font-bold text-[#161b26]">
+            <div className="rounded-xl border border-ssci-border bg-white p-5">
+              <h2 className="font-display text-base font-bold text-ssci-ink">
                 Log aktivitas terbaru
               </h2>
-              <div className="mt-3 divide-y divide-[#e4dfd8]">
+              <div className="mt-3 divide-y divide-ssci-border">
                 {auditLogs.slice(0, 6).map((log) => (
                   <div key={log.id} className="py-2.5 first:pt-1 last:pb-0">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-[#a4343f]">
+                      <span className="font-semibold text-ssci-rose-ink">
                         {log.action}
                       </span>
-                      <span className="font-mono text-xs text-[#667085] tabular-nums">
+                      <span className="font-mono text-xs text-ssci-subtle tabular-nums">
                         {log.timestamp}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-[#161b26]">
+                    <p className="mt-0.5 text-xs text-ssci-ink">
                       {log.detail}
                     </p>
-                    <p className="mt-0.5 text-xs text-[#667085]">
+                    <p className="mt-0.5 text-xs text-ssci-subtle">
                       Oleh: {log.actor}
                     </p>
                   </div>
@@ -944,24 +946,20 @@ export function AdminDashboard({
           </div>
 
           {/* Today Online Attendance & SPP Alert Summary (Admin & Owner) */}
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+          <div className="rounded-xl border border-ssci-border bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-base font-bold text-[#161b26]">
+                <h2 className="font-display text-base font-bold text-ssci-ink">
                   Kehadiran Kelas Online Hari Ini ({todayWibIso()}) &amp; Kuota SPP
                 </h2>
-                <p className="mt-0.5 text-xs text-[#667085]">
+                <p className="mt-0.5 text-xs text-ssci-subtle">
                   Ringkasan cepat untuk Owner: siswa berangkat hari ini, pengajar bertugas, dan pengingat SPP habis.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setTab("attendance")}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-[#c04954] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#a73a44]"
-              >
+              <Button onClick={() => setTab("attendance")}>
                 <CalendarCheck2 className="h-3.5 w-3.5" />
                 Buka Absensi &amp; SPP
-              </button>
+              </Button>
             </div>
 
             {(() => {
@@ -981,30 +979,30 @@ export function AdminDashboard({
 
               return (
                 <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-lg bg-[#edf8f2] p-3 text-xs">
-                    <p className="font-semibold text-[#176644]">Berangkat Hari Ini</p>
-                    <p className="mt-1 font-mono text-base font-extrabold text-[#161b26] tabular-nums">
+                  <div className="rounded-lg bg-ssci-success-soft p-3 text-xs">
+                    <p className="font-semibold text-ssci-success">Berangkat Hari Ini</p>
+                    <p className="mt-1 font-mono text-base font-extrabold text-ssci-ink tabular-nums">
                       {presentNames.length} siswa hadir
                     </p>
-                    <p className="mt-0.5 truncate text-[#525b6c]">
+                    <p className="mt-0.5 truncate text-ssci-muted">
                       {presentNames.length > 0
                         ? presentNames.join(", ")
                         : "Belum ada absensi diinput hari ini."}
                     </p>
                   </div>
-                  <div className="rounded-lg bg-[#faf8f5] p-3 text-xs">
-                    <p className="font-semibold text-[#525b6c]">Pengajar Hari Ini (Internal)</p>
-                    <p className="mt-1 text-sm font-bold text-[#161b26]">
+                  <div className="rounded-lg bg-ssci-canvas p-3 text-xs">
+                    <p className="font-semibold text-ssci-muted">Pengajar Hari Ini (Internal)</p>
+                    <p className="mt-1 text-sm font-bold text-ssci-ink">
                       {instructors.length > 0 ? instructors.join(", ") : "Belum tercatat"}
                     </p>
-                    <p className="mt-0.5 text-[#667085]">Hanya terlihat oleh Admin &amp; Owner</p>
+                    <p className="mt-0.5 text-ssci-subtle">Hanya terlihat oleh Admin &amp; Owner</p>
                   </div>
-                  <div className="rounded-lg bg-[#fdf2f3] p-3 text-xs">
-                    <p className="font-semibold text-[#a4343f]">SPP Sisa ≤ 1 Sesi</p>
-                    <p className="mt-1 font-mono text-base font-extrabold text-[#b42318] tabular-nums">
+                  <div className="rounded-lg bg-ssci-rose-soft p-3 text-xs">
+                    <p className="font-semibold text-ssci-rose-ink">SPP Sisa ≤ 1 Sesi</p>
+                    <p className="mt-1 font-mono text-base font-extrabold text-ssci-danger tabular-nums">
                       {lowSppCount} siswa
                     </p>
-                    <p className="mt-0.5 text-[#525b6c]">
+                    <p className="mt-0.5 text-ssci-muted">
                       Klik Buka Absensi &amp; SPP untuk top-up +4 sesi
                     </p>
                   </div>
@@ -1022,20 +1020,20 @@ export function AdminDashboard({
       {tab === "users" && (
         <div className="space-y-6">
           {/* Create Account Form + CSV Bulk Import */}
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+          <div className="rounded-xl border border-ssci-border bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-base font-bold text-[#161b26]">
+                <h2 className="font-display text-base font-bold text-ssci-ink">
                   Tambah akun baru (Siswa / Pelatih / Admin)
                 </h2>
-                <p className="mt-0.5 text-xs text-[#667085]">
+                <p className="mt-0.5 text-xs text-ssci-subtle">
                   Akun tersimpan di server autentikasi portal.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCsvImport((v) => !v)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3.5 py-1.5 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
               >
                 <Upload className="h-3.5 w-3.5" />
                 {showCsvImport ? "Tutup Import CSV" : "Import Massal Siswa (CSV)"}
@@ -1043,13 +1041,13 @@ export function AdminDashboard({
             </div>
 
             {showCsvImport && (
-              <div className="mt-4 space-y-3 rounded-lg border border-[#e4dfd8] bg-[#f7f5f2] p-4">
+              <div className="mt-4 space-y-3 rounded-lg border border-ssci-border bg-ssci-bg p-4">
                 <label
                   htmlFor="admin-csv-bulk"
-                  className="block text-xs font-semibold text-[#161b26]"
+                  className="block text-xs font-semibold text-ssci-ink"
                 >
                   Format per baris:{" "}
-                  <code className="font-mono text-[#a4343f]">
+                  <code className="font-mono text-ssci-rose-ink">
                     Nama Lengkap,Usia,Password
                   </code>
                 </label>
@@ -1060,14 +1058,14 @@ export function AdminDashboard({
                   spellCheck={false}
                   value={csvText}
                   onChange={(e) => setCsvText(e.target.value)}
-                  className="w-full rounded-md border border-[#cfc8be] bg-white p-3 font-mono text-xs text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white p-3 font-mono text-xs text-ssci-ink"
                 />
                 <div className="flex flex-wrap items-center gap-3">
                   <select
                     aria-label="Pilih kelas untuk import CSV"
                     value={csvClassId}
                     onChange={(e) => setCsvClassId(e.target.value)}
-                    className="rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-xs font-semibold text-[#161b26]"
+                    className="rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-xs font-semibold text-ssci-ink"
                   >
                     {classes.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -1075,13 +1073,9 @@ export function AdminDashboard({
                       </option>
                     ))}
                   </select>
-                  <button
-                    type="button"
-                    onClick={handleBulkImportCsv}
-                    className="rounded-md bg-[#c04954] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44]"
-                  >
+                  <Button onClick={handleBulkImportCsv}>
                     Proses Import Massal
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -1093,7 +1087,7 @@ export function AdminDashboard({
               <div>
                 <label
                   htmlFor="admin-new-role"
-                  className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                  className="mb-1 block text-xs font-semibold text-ssci-muted"
                 >
                   Peran
                 </label>
@@ -1101,7 +1095,7 @@ export function AdminDashboard({
                   id="admin-new-role"
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value as AuthRole)}
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                 >
                   <option value="student">Siswa</option>
                   <option value="admin">Admin</option>
@@ -1111,7 +1105,7 @@ export function AdminDashboard({
               <div>
                 <label
                   htmlFor="admin-new-name"
-                  className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                  className="mb-1 block text-xs font-semibold text-ssci-muted"
                 >
                   Nama lengkap
                 </label>
@@ -1122,14 +1116,14 @@ export function AdminDashboard({
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="Nama lengkap"
                   required
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="admin-new-username"
-                  className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                  className="mb-1 block text-xs font-semibold text-ssci-muted"
                 >
                   Username (opsional)
                 </label>
@@ -1139,14 +1133,14 @@ export function AdminDashboard({
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
                   placeholder="Otomatis dari nama"
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="admin-new-password"
-                  className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                  className="mb-1 block text-xs font-semibold text-ssci-muted"
                 >
                   Password awal
                 </label>
@@ -1158,7 +1152,7 @@ export function AdminDashboard({
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Min 6 karakter"
                   required
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                 />
               </div>
 
@@ -1167,7 +1161,7 @@ export function AdminDashboard({
                   <div>
                     <label
                       htmlFor="admin-new-class"
-                      className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                      className="mb-1 block text-xs font-semibold text-ssci-muted"
                     >
                       Kelas siswa
                     </label>
@@ -1175,7 +1169,7 @@ export function AdminDashboard({
                       id="admin-new-class"
                       value={newClassId}
                       onChange={(e) => setNewClassId(e.target.value)}
-                      className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-2 text-sm text-[#161b26]"
+                      className="w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-2 text-sm text-ssci-ink"
                     >
                       {classes.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -1187,7 +1181,7 @@ export function AdminDashboard({
                   <div>
                     <label
                       htmlFor="admin-new-age"
-                      className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                      className="mb-1 block text-xs font-semibold text-ssci-muted"
                     >
                       Usia
                     </label>
@@ -1198,41 +1192,38 @@ export function AdminDashboard({
                       max={18}
                       value={newAge}
                       onChange={(e) => setNewAge(e.target.value)}
-                      className="w-full rounded-md border border-[#cfc8be] bg-white px-2 py-2 text-sm text-[#161b26] tabular-nums"
+                      className="w-full rounded-md border border-ssci-border-strong bg-white px-2 py-2 text-sm text-ssci-ink tabular-nums"
                     />
                   </div>
                 </div>
               ) : (
-                <div className="flex h-[38px] items-center rounded-md border border-dashed border-[#cfc8be] px-3 text-xs text-[#667085]">
+                <div className="flex h-[38px] items-center rounded-md border border-dashed border-ssci-border-strong px-3 text-xs text-ssci-subtle">
                   Akses Staf SSCI
                 </div>
               )}
 
-              <button
-                type="submit"
-                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-md bg-[#c04954] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44]"
-              >
+              <Button type="submit">
                 <UserPlus className="h-4 w-4" />
                 Buat Akun
-              </button>
+              </Button>
             </form>
           </div>
 
           {/* Accounts Table */}
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+          <div className="rounded-xl border border-ssci-border bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="relative min-w-[220px] max-w-sm flex-1">
                 <label htmlFor="admin-account-search" className="sr-only">
                   Cari nama atau username akun
                 </label>
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#667085]" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ssci-subtle" />
                 <input
                   id="admin-account-search"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari nama atau username..."
-                  className="w-full rounded-md border border-[#cfc8be] bg-white py-2 pl-9 pr-3 text-sm text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white py-2 pl-9 pr-3 text-sm text-ssci-ink"
                 />
               </div>
 
@@ -1244,8 +1235,8 @@ export function AdminDashboard({
                     onClick={() => setRoleFilter(rf)}
                     className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
                       roleFilter === rf
-                        ? "border-[#c04954] bg-[#c04954] text-white"
-                        : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8]"
+                        ? "border-ssci-rose bg-ssci-rose text-white"
+                        : "border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg"
                     }`}
                   >
                     {rf === "all"
@@ -1260,7 +1251,7 @@ export function AdminDashboard({
 
             <div className="mt-4 overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
-                <thead className="border-b border-[#cfc8be] bg-[#f7f5f2] text-xs font-semibold text-[#525b6c]">
+                <thead className="border-b border-ssci-border-strong bg-ssci-bg text-xs font-semibold text-ssci-muted">
                   <tr>
                     <th className="px-4 py-3">Nama &amp; Username</th>
                     <th className="px-3 py-3">Peran</th>
@@ -1268,10 +1259,10 @@ export function AdminDashboard({
                     <th className="px-3 py-3">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#e4dfd8]">
+                <tbody className="divide-y divide-ssci-border">
                   {loadingAccounts ? (
                     <tr>
-                      <td colSpan={4} className="py-6 text-center text-xs text-[#667085]">
+                      <td colSpan={4} className="py-6 text-center text-xs text-ssci-subtle">
                         Memuat daftar akun...
                       </td>
                     </tr>
@@ -1281,12 +1272,12 @@ export function AdminDashboard({
                         acc.username.toLowerCase() ===
                         sessionUser.username.toLowerCase();
                       return (
-                        <tr key={acc.id} className="hover:bg-[#f7f5f2]">
+                        <tr key={acc.id} className="hover:bg-ssci-bg">
                           <td className="px-4 py-3">
-                            <p className="font-bold text-[#161b26]">
+                            <p className="font-bold text-ssci-ink">
                               {acc.name} {isSelf && "(Anda)"}
                             </p>
-                            <p className="font-mono text-xs text-[#667085]">
+                            <p className="font-mono text-xs text-ssci-subtle">
                               @{acc.username} · dibuat {acc.createdAt}
                             </p>
                           </td>
@@ -1294,8 +1285,8 @@ export function AdminDashboard({
                             <span
                               className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                                 acc.role === "admin"
-                                  ? "border-[#161b26] bg-[#161b26] text-white"
-                                  : "border-[#e4dfd8] bg-[#f7f5f2] text-[#525b6c]"
+                                  ? "border-ssci-ink bg-ssci-ink text-white"
+                                  : "border-ssci-border bg-ssci-bg text-ssci-muted"
                               }`}
                             >
                               {acc.role === "admin" ? "Admin" : "Siswa"}
@@ -1305,8 +1296,8 @@ export function AdminDashboard({
                             <span
                               className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                                 acc.isActive
-                                  ? "border-[#bfe6d2] bg-[#edf8f2] text-[#176644]"
-                                  : "border-[#fecdca] bg-[#fef3f2] text-[#b42318]"
+                                  ? "border-ssci-success-border bg-ssci-success-soft text-ssci-success"
+                                  : "border-ssci-danger-border bg-ssci-danger-soft text-ssci-danger"
                               }`}
                             >
                               {acc.isActive ? "Aktif" : "Nonaktif"}
@@ -1330,20 +1321,20 @@ export function AdminDashboard({
                                   onChange={(e) =>
                                     setResetPasswordVal(e.target.value)
                                   }
-                                  className="w-28 rounded-md border border-[#cfc8be] bg-white px-2 py-1 text-xs"
+                                  className="w-28 rounded-md border border-ssci-border-strong bg-white px-2 py-1 text-xs"
                                   placeholder="Password baru"
                                 />
                                 <button
                                   type="button"
                                   onClick={() => handleResetPassword(acc.username)}
-                                  className="rounded-md bg-[#c04954] px-2.5 py-1 text-xs font-semibold text-white"
+                                  className="rounded-md bg-ssci-rose px-2.5 py-1 text-xs font-semibold text-white"
                                 >
                                   Simpan
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => { setResetPasswordVal(""); setResetTarget(null); }}
-                                  className="text-xs font-semibold text-[#525b6c] hover:underline"
+                                  className="text-xs font-semibold text-ssci-muted hover:underline"
                                 >
                                   Batal
                                 </button>
@@ -1356,7 +1347,7 @@ export function AdminDashboard({
                                     setResetTarget(acc.username);
                                     setResetPasswordVal("");
                                   }}
-                                  className="inline-flex items-center gap-1 rounded-md border border-[#cfc8be] bg-white px-2.5 py-1 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                                  className="inline-flex items-center gap-1 rounded-md border border-ssci-border-strong bg-white px-2.5 py-1 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
                                 >
                                   <KeyRound className="h-3 w-3" />
                                   Reset Sandi
@@ -1366,7 +1357,7 @@ export function AdminDashboard({
                                     <button
                                       type="button"
                                       onClick={() => handleToggleActive(acc)}
-                                      className="inline-flex items-center gap-1 rounded-md border border-[#cfc8be] bg-white px-2.5 py-1 text-xs font-semibold text-[#525b6c] transition-colors hover:bg-[#f1ede8]"
+                                      className="inline-flex items-center gap-1 rounded-md border border-ssci-border-strong bg-white px-2.5 py-1 text-xs font-semibold text-ssci-muted transition-colors hover:bg-ssci-subtle-bg"
                                     >
                                       {acc.isActive ? (
                                         <>
@@ -1392,7 +1383,7 @@ export function AdminDashboard({
                                             handleDeleteAccount(acc),
                                         })
                                       }
-                                      className="inline-flex items-center gap-1 rounded-md border border-[#fecdca] bg-[#fef3f2] px-2.5 py-1 text-xs font-semibold text-[#b42318] transition-colors hover:bg-[#b42318] hover:text-white"
+                                      className="inline-flex items-center gap-1 rounded-md border border-ssci-danger-border bg-ssci-danger-soft px-2.5 py-1 text-xs font-semibold text-ssci-danger transition-colors hover:bg-ssci-danger hover:text-white"
                                     >
                                       <Trash2 className="h-3 w-3" />
                                       Hapus
@@ -1410,7 +1401,7 @@ export function AdminDashboard({
               </table>
             </div>
             {filteredAccounts.length > 0 && (
-              <div className="mt-3 flex items-center justify-between text-xs text-[#525b6c]">
+              <div className="mt-3 flex items-center justify-between text-xs text-ssci-muted">
                 <span>
                   Halaman {accountPage} / {pageCount(filteredAccounts.length)}
                 </span>
@@ -1419,7 +1410,7 @@ export function AdminDashboard({
                     type="button"
                     disabled={accountPage <= 1}
                     onClick={() => setAccountPage((p) => Math.max(1, p - 1))}
-                    className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                    className="rounded-md border border-ssci-border-strong px-2.5 py-1 font-semibold disabled:opacity-40"
                   >
                     Sebelumnya
                   </button>
@@ -1427,7 +1418,7 @@ export function AdminDashboard({
                     type="button"
                     disabled={accountPage >= pageCount(filteredAccounts.length)}
                     onClick={() => setAccountPage((p) => p + 1)}
-                    className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                    className="rounded-md border border-ssci-border-strong px-2.5 py-1 font-semibold disabled:opacity-40"
                   >
                     Berikutnya
                   </button>
@@ -1464,16 +1455,16 @@ export function AdminDashboard({
                 showNotice("ok", `Kelas "${clsName.trim()}" berhasil ditambahkan.`);
                 setClsName("");
               }}
-              className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-5"
+              className="space-y-4 rounded-xl border border-ssci-border bg-white p-5"
             >
-              <h2 className="font-display text-base font-bold text-[#161b26]">
+              <h2 className="font-display text-base font-bold text-ssci-ink">
                 Buat kelas baru
               </h2>
 
               <div>
                 <label
                   htmlFor="admin-cls-name"
-                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  className="mb-1 block text-xs font-semibold text-ssci-ink"
                 >
                   Nama Kelas
                 </label>
@@ -1484,14 +1475,14 @@ export function AdminDashboard({
                   onChange={(e) => setClsName(e.target.value)}
                   placeholder="Contoh: Kelas Intermediate Minggu Sore"
                   required
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="admin-cls-schedule"
-                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  className="mb-1 block text-xs font-semibold text-ssci-ink"
                 >
                   Jadwal Pertemuan Offline
                 </label>
@@ -1500,7 +1491,7 @@ export function AdminDashboard({
                   type="text"
                   value={clsSchedule}
                   onChange={(e) => setClsSchedule(e.target.value)}
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                 />
               </div>
 
@@ -1508,7 +1499,7 @@ export function AdminDashboard({
                 <div>
                   <label
                     htmlFor="admin-cls-level"
-                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                    className="mb-1 block text-xs font-semibold text-ssci-ink"
                   >
                     Level Program
                   </label>
@@ -1516,7 +1507,7 @@ export function AdminDashboard({
                     id="admin-cls-level"
                     value={clsLevel}
                     onChange={(e) => setClsLevel(e.target.value)}
-                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                    className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                   >
                     <option value="00 Pra-Pemula">00 Pra-Pemula</option>
                     <option value="01 Basic (Pemula)">01 Basic (Pemula)</option>
@@ -1528,7 +1519,7 @@ export function AdminDashboard({
                 <div>
                   <label
                     htmlFor="admin-cls-coach"
-                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                    className="mb-1 block text-xs font-semibold text-ssci-ink"
                   >
                     Pelatih Pengampu
                   </label>
@@ -1536,7 +1527,7 @@ export function AdminDashboard({
                     id="admin-cls-coach"
                     value={clsCoach}
                     onChange={(e) => setClsCoach(e.target.value)}
-                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                    className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                   >
                     {coachOptions.map((c) => (
                       <option key={c} value={c}>
@@ -1549,7 +1540,7 @@ export function AdminDashboard({
 
               <button
                 type="submit"
-                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-md bg-[#c04954] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#a73a44]"
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-md bg-ssci-rose py-2.5 text-sm font-semibold text-white transition-colors hover:bg-ssci-rose-hover"
               >
                 <Plus className="h-4 w-4" />
                 Tambahkan Kelas
@@ -1587,16 +1578,16 @@ export function AdminDashboard({
                 setNewCoachName("");
                 setNewCoachPhone("");
               }}
-              className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-5"
+              className="space-y-4 rounded-xl border border-ssci-border bg-white p-5"
             >
-              <h2 className="font-display text-base font-bold text-[#161b26]">
+              <h2 className="font-display text-base font-bold text-ssci-ink">
                 Tambah pelatih baru
               </h2>
 
               <div>
                 <label
                   htmlFor="admin-coach-name"
-                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  className="mb-1 block text-xs font-semibold text-ssci-ink"
                 >
                   Nama Pelatih
                 </label>
@@ -1607,7 +1598,7 @@ export function AdminDashboard({
                   onChange={(e) => setNewCoachName(e.target.value)}
                   placeholder="Contoh: Coach Dimas Pratama"
                   required
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                 />
               </div>
 
@@ -1615,7 +1606,7 @@ export function AdminDashboard({
                 <div>
                   <label
                     htmlFor="admin-coach-title"
-                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                    className="mb-1 block text-xs font-semibold text-ssci-ink"
                   >
                     Gelar / Peran
                   </label>
@@ -1625,13 +1616,13 @@ export function AdminDashboard({
                     value={newCoachTitle}
                     onChange={(e) => setNewCoachTitle(e.target.value)}
                     placeholder="Contoh: Pelatih Utama / MN"
-                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                    className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="admin-coach-phone"
-                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                    className="mb-1 block text-xs font-semibold text-ssci-ink"
                   >
                     Kontak / No. WA (Opsional)
                   </label>
@@ -1641,7 +1632,7 @@ export function AdminDashboard({
                     value={newCoachPhone}
                     onChange={(e) => setNewCoachPhone(e.target.value)}
                     placeholder="Contoh: 0812-3456-7890"
-                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                    className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                   />
                 </div>
               </div>
@@ -1649,7 +1640,7 @@ export function AdminDashboard({
               <div>
                 <label
                   htmlFor="admin-coach-specialty"
-                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  className="mb-1 block text-xs font-semibold text-ssci-ink"
                 >
                   Fokus / Spesialisasi Kelas
                 </label>
@@ -1659,13 +1650,13 @@ export function AdminDashboard({
                   value={newCoachSpecialty}
                   onChange={(e) => setNewCoachSpecialty(e.target.value)}
                   placeholder="Contoh: 01 Basic & 02 Intermediate"
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                 />
               </div>
 
               <button
                 type="submit"
-                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-md bg-[#161b26] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#2a3245]"
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-md bg-ssci-ink py-2.5 text-sm font-semibold text-white transition-colors hover:bg-ssci-ink-hover"
               >
                 <UserPlus className="h-4 w-4" />
                 Tambahkan Pelatih
@@ -1675,11 +1666,11 @@ export function AdminDashboard({
 
           <div className="space-y-4">
             {/* CLASS LIST WITH UPDATE & DELETE */}
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-              <h2 className="font-display text-base font-bold text-[#161b26]">
+            <div className="rounded-xl border border-ssci-border bg-white p-5">
+              <h2 className="font-display text-base font-bold text-ssci-ink">
                 Daftar kelas aktif ({classes.length})
               </h2>
-              <div className="mt-3 divide-y divide-[#e4dfd8]">
+              <div className="mt-3 divide-y divide-ssci-border">
                 {classes.map((cls) => {
                   const isEditingCls = editingClassId === cls.id;
                   const classStudentCount = students.filter(
@@ -1711,13 +1702,13 @@ export function AdminDashboard({
                           );
                           setEditingClassId(null);
                         }}
-                        className="space-y-3 rounded-lg bg-[#faf8f5] p-3.5 my-2 border border-[#e4dfd8]"
+                        className="space-y-3 rounded-lg bg-ssci-canvas p-3.5 my-2 border border-ssci-border"
                       >
                         <div className="grid gap-3 sm:grid-cols-2">
                           <div>
                             <label
                               htmlFor={`edit-cls-name-${cls.id}`}
-                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                              className="mb-1 block text-xs font-semibold text-ssci-ink"
                             >
                               Nama Kelas
                             </label>
@@ -1727,13 +1718,13 @@ export function AdminDashboard({
                               value={editClsName}
                               onChange={(e) => setEditClsName(e.target.value)}
                               required
-                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                              className="w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                             />
                           </div>
                           <div>
                             <label
                               htmlFor={`edit-cls-schedule-${cls.id}`}
-                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                              className="mb-1 block text-xs font-semibold text-ssci-ink"
                             >
                               Jadwal Pertemuan
                             </label>
@@ -1743,13 +1734,13 @@ export function AdminDashboard({
                               value={editClsSchedule}
                               onChange={(e) => setEditClsSchedule(e.target.value)}
                               required
-                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                              className="w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                             />
                           </div>
                           <div>
                             <label
                               htmlFor={`edit-cls-level-${cls.id}`}
-                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                              className="mb-1 block text-xs font-semibold text-ssci-ink"
                             >
                               Level Program
                             </label>
@@ -1757,7 +1748,7 @@ export function AdminDashboard({
                               id={`edit-cls-level-${cls.id}`}
                               value={editClsLevel}
                               onChange={(e) => setEditClsLevel(e.target.value)}
-                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                              className="w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                             >
                               <option value="00 Pra-Pemula">00 Pra-Pemula</option>
                               <option value="01 Basic (Pemula)">
@@ -1771,7 +1762,7 @@ export function AdminDashboard({
                           <div>
                             <label
                               htmlFor={`edit-cls-coach-${cls.id}`}
-                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                              className="mb-1 block text-xs font-semibold text-ssci-ink"
                             >
                               Pelatih Pengampu
                             </label>
@@ -1779,7 +1770,7 @@ export function AdminDashboard({
                               id={`edit-cls-coach-${cls.id}`}
                               value={editClsCoach}
                               onChange={(e) => setEditClsCoach(e.target.value)}
-                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                              className="w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                             >
                               {!coachOptions.includes(editClsCoach) &&
                                 editClsCoach && (
@@ -1799,14 +1790,14 @@ export function AdminDashboard({
                           <button
                             type="button"
                             onClick={() => setEditingClassId(null)}
-                            className="inline-flex items-center gap-1 rounded-md border border-[#cfc8be] bg-white px-3 py-1.5 text-xs font-semibold text-[#525b6c] transition-colors hover:bg-[#f2eee7]"
+                            className="inline-flex items-center gap-1 rounded-md border border-ssci-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-ssci-muted transition-colors hover:bg-[var(--illust-f2eee7)]"
                           >
                             <X className="h-3.5 w-3.5" />
                             Batal
                           </button>
                           <button
                             type="submit"
-                            className="inline-flex items-center gap-1 rounded-md bg-[#176644] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#125236]"
+                            className="inline-flex items-center gap-1 rounded-md bg-ssci-success px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-ssci-success"
                           >
                             <Check className="h-3.5 w-3.5" />
                             Simpan Kelas
@@ -1822,10 +1813,10 @@ export function AdminDashboard({
                       className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
                     >
                       <div>
-                        <p className="text-sm font-bold text-[#161b26]">
+                        <p className="text-sm font-bold text-ssci-ink">
                           {cls.name}
                         </p>
-                        <p className="text-xs text-[#667085]">
+                        <p className="text-xs text-ssci-subtle">
                           {cls.schedule} · {cls.level} · {classStudentCount} siswa
                         </p>
                       </div>
@@ -1845,7 +1836,7 @@ export function AdminDashboard({
                               `Pelatih kelas ${cls.name} diubah ke ${e.target.value}.`
                             );
                           }}
-                          className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#161b26]"
+                          className="rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ssci-ink"
                         >
                           {!coachOptions.includes(cls.coachName) && (
                             <option value={cls.coachName}>{cls.coachName}</option>
@@ -1865,7 +1856,7 @@ export function AdminDashboard({
                             setEditClsLevel(cls.level);
                             setEditClsCoach(cls.coachName);
                           }}
-                          className="rounded-md border border-[#e4dfd8] bg-[#faf8f5] p-2 text-[#161b26] transition-colors hover:bg-[#161b26] hover:text-white"
+                          className="rounded-md border border-ssci-border bg-ssci-canvas p-2 text-ssci-ink transition-colors hover:bg-ssci-ink hover:text-white"
                           aria-label={`Edit kelas ${cls.name}`}
                           title="Edit Kelas"
                         >
@@ -1897,7 +1888,7 @@ export function AdminDashboard({
                                 },
                               })
                             }
-                            className="rounded-md border border-[#fecdca] bg-[#fef3f2] p-2 text-[#b42318] transition-colors hover:bg-[#b42318] hover:text-white"
+                            className="rounded-md border border-ssci-danger-border bg-ssci-danger-soft p-2 text-ssci-danger transition-colors hover:bg-ssci-danger hover:text-white"
                             aria-label={`Hapus kelas ${cls.name}`}
                             title="Hapus Kelas"
                           >
@@ -1912,11 +1903,11 @@ export function AdminDashboard({
             </div>
 
             {/* COACH LIST WITH UPDATE & DELETE */}
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-              <h2 className="font-display text-base font-bold text-[#161b26]">
+            <div className="rounded-xl border border-ssci-border bg-white p-5">
+              <h2 className="font-display text-base font-bold text-ssci-ink">
                 Daftar pelatih aktif ({coaches.length})
               </h2>
-              <div className="mt-3 divide-y divide-[#e4dfd8]">
+              <div className="mt-3 divide-y divide-ssci-border">
                 {coaches.map((coach) => {
                   const isEditingCoach = editingCoachId === coach.id;
                   const handledClassesCount = classes.filter(
@@ -1961,13 +1952,13 @@ export function AdminDashboard({
                           );
                           setEditingCoachId(null);
                         }}
-                        className="my-2 space-y-3 rounded-lg border border-[#e4dfd8] bg-[#faf8f5] p-3.5"
+                        className="my-2 space-y-3 rounded-lg border border-ssci-border bg-ssci-canvas p-3.5"
                       >
                         <div className="grid gap-3 sm:grid-cols-2">
                           <div>
                             <label
                               htmlFor={`edit-coach-name-${coach.id}`}
-                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                              className="mb-1 block text-xs font-semibold text-ssci-ink"
                             >
                               Nama Pelatih
                             </label>
@@ -1977,13 +1968,13 @@ export function AdminDashboard({
                               value={editCoachName}
                               onChange={(e) => setEditCoachName(e.target.value)}
                               required
-                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                              className="w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                             />
                           </div>
                           <div>
                             <label
                               htmlFor={`edit-coach-title-${coach.id}`}
-                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                              className="mb-1 block text-xs font-semibold text-ssci-ink"
                             >
                               Gelar / Peran
                             </label>
@@ -1992,13 +1983,13 @@ export function AdminDashboard({
                               type="text"
                               value={editCoachTitle}
                               onChange={(e) => setEditCoachTitle(e.target.value)}
-                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                              className="w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                             />
                           </div>
                           <div>
                             <label
                               htmlFor={`edit-coach-specialty-${coach.id}`}
-                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                              className="mb-1 block text-xs font-semibold text-ssci-ink"
                             >
                               Fokus / Spesialisasi
                             </label>
@@ -2009,13 +2000,13 @@ export function AdminDashboard({
                               onChange={(e) =>
                                 setEditCoachSpecialty(e.target.value)
                               }
-                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                              className="w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                             />
                           </div>
                           <div>
                             <label
                               htmlFor={`edit-coach-phone-${coach.id}`}
-                              className="mb-1 block text-xs font-semibold text-[#161b26]"
+                              className="mb-1 block text-xs font-semibold text-ssci-ink"
                             >
                               Kontak / No. WA
                             </label>
@@ -2024,7 +2015,7 @@ export function AdminDashboard({
                               type="text"
                               value={editCoachPhone}
                               onChange={(e) => setEditCoachPhone(e.target.value)}
-                              className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                              className="w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                             />
                           </div>
                         </div>
@@ -2032,14 +2023,14 @@ export function AdminDashboard({
                           <button
                             type="button"
                             onClick={() => setEditingCoachId(null)}
-                            className="inline-flex items-center gap-1 rounded-md border border-[#cfc8be] bg-white px-3 py-1.5 text-xs font-semibold text-[#525b6c] transition-colors hover:bg-[#f2eee7]"
+                            className="inline-flex items-center gap-1 rounded-md border border-ssci-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-ssci-muted transition-colors hover:bg-[var(--illust-f2eee7)]"
                           >
                             <X className="h-3.5 w-3.5" />
                             Batal
                           </button>
                           <button
                             type="submit"
-                            className="inline-flex items-center gap-1 rounded-md bg-[#176644] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#125236]"
+                            className="inline-flex items-center gap-1 rounded-md bg-ssci-success px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-ssci-success"
                           >
                             <Check className="h-3.5 w-3.5" />
                             Simpan Pelatih
@@ -2056,14 +2047,14 @@ export function AdminDashboard({
                     >
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-bold text-[#161b26]">
+                          <p className="text-sm font-bold text-ssci-ink">
                             {coach.name}
                           </p>
-                          <span className="rounded-md bg-[#f2eee7] px-2 py-0.5 text-xs font-semibold text-[#525b6c]">
+                          <span className="rounded-md bg-[var(--illust-f2eee7)] px-2 py-0.5 text-xs font-semibold text-ssci-muted">
                             {handledClassesCount} kelas
                           </span>
                         </div>
-                        <p className="text-xs text-[#667085]">
+                        <p className="text-xs text-ssci-subtle">
                           {[coach.title, coach.specialty, coach.phone]
                             .filter(Boolean)
                             .join(" · ") || "Pelatih Catur SSCI"}
@@ -2079,7 +2070,7 @@ export function AdminDashboard({
                             setEditCoachSpecialty(coach.specialty ?? "");
                             setEditCoachPhone(coach.phone ?? "");
                           }}
-                          className="rounded-md border border-[#e4dfd8] bg-[#faf8f5] p-2 text-[#161b26] transition-colors hover:bg-[#161b26] hover:text-white"
+                          className="rounded-md border border-ssci-border bg-ssci-canvas p-2 text-ssci-ink transition-colors hover:bg-ssci-ink hover:text-white"
                           aria-label={`Edit pelatih ${coach.name}`}
                           title="Edit Pelatih"
                         >
@@ -2114,7 +2105,7 @@ export function AdminDashboard({
                                 },
                               })
                             }
-                            className="rounded-md border border-[#fecdca] bg-[#fef3f2] p-2 text-[#b42318] transition-colors hover:bg-[#b42318] hover:text-white"
+                            className="rounded-md border border-ssci-danger-border bg-ssci-danger-soft p-2 text-ssci-danger transition-colors hover:bg-ssci-danger hover:text-white"
                             aria-label={`Hapus pelatih ${coach.name}`}
                             title="Hapus Pelatih"
                           >
@@ -2129,21 +2120,21 @@ export function AdminDashboard({
             </div>
 
             {/* Move students between classes */}
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-              <h2 className="font-display text-base font-bold text-[#161b26]">
+            <div className="rounded-xl border border-ssci-border bg-white p-5">
+              <h2 className="font-display text-base font-bold text-ssci-ink">
                 Penempatan kelas siswa
               </h2>
-              <div className="mt-3 divide-y divide-[#e4dfd8]">
+              <div className="mt-3 divide-y divide-ssci-border">
                 {pagedStudents.map((stu) => (
                   <div
                     key={stu.id}
                     className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs first:pt-1 last:pb-0"
                   >
                     <div>
-                      <span className="font-bold text-[#161b26]">
+                      <span className="font-bold text-ssci-ink">
                         {stu.name}
                       </span>
-                      <span className="ml-2 text-[#667085]">
+                      <span className="ml-2 text-ssci-subtle">
                         ({getSsciTitle(stu.xp).name})
                       </span>
                     </div>
@@ -2162,7 +2153,7 @@ export function AdminDashboard({
                         );
                         showNotice("ok", `${stu.name} berhasil dipindah kelas.`);
                       }}
-                      className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#161b26]"
+                      className="rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ssci-ink"
                     >
                       {classes.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -2174,7 +2165,7 @@ export function AdminDashboard({
                 ))}
               </div>
               {students.length > 0 && (
-                <div className="mt-3 flex items-center justify-between text-xs text-[#525b6c]">
+                <div className="mt-3 flex items-center justify-between text-xs text-ssci-muted">
                   <span>
                     Halaman {placementPage} / {pageCount(students.length)}
                   </span>
@@ -2183,7 +2174,7 @@ export function AdminDashboard({
                       type="button"
                       disabled={placementPage <= 1}
                       onClick={() => setPlacementPage((p) => Math.max(1, p - 1))}
-                      className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                      className="rounded-md border border-ssci-border-strong px-2.5 py-1 font-semibold disabled:opacity-40"
                     >
                       Sebelumnya
                     </button>
@@ -2191,7 +2182,7 @@ export function AdminDashboard({
                       type="button"
                       disabled={placementPage >= pageCount(students.length)}
                       onClick={() => setPlacementPage((p) => p + 1)}
-                      className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                      className="rounded-md border border-ssci-border-strong px-2.5 py-1 font-semibold disabled:opacity-40"
                     >
                       Berikutnya
                     </button>
@@ -2229,28 +2220,28 @@ export function AdminDashboard({
       {/* TAB 4: CURRICULUM & ASSIGNMENTS */}
       {tab === "content" && (
         <div className="grid items-start gap-6 lg:grid-cols-2">
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+          <div className="rounded-xl border border-ssci-border bg-white p-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-base font-bold text-[#161b26]">
+              <h2 className="font-display text-base font-bold text-ssci-ink">
                 Materi interaktif ({lessons.length})
               </h2>
               <button
                 type="button"
                 onClick={onOpenCoachLms}
-                className="rounded-md border border-[#cfc8be] bg-white px-3 py-1.5 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                className="rounded-md border border-ssci-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
               >
                 + Tambah via Editor
               </button>
             </div>
-            <div className="mt-3 divide-y divide-[#e4dfd8]">
+            <div className="mt-3 divide-y divide-ssci-border">
               {lessons.map((l) => (
                 <div
                   key={l.id}
                   className="flex items-center justify-between gap-2 py-2.5 text-xs first:pt-1 last:pb-0"
                 >
                   <div>
-                    <p className="font-bold text-[#161b26]">{l.title}</p>
-                    <p className="text-[#667085] tabular-nums">
+                    <p className="font-bold text-ssci-ink">{l.title}</p>
+                    <p className="text-ssci-subtle tabular-nums">
                       {l.track} · {l.steps.length} langkah · +{l.xpReward} XP
                     </p>
                   </div>
@@ -2273,7 +2264,7 @@ export function AdminDashboard({
                         },
                       })
                     }
-                    className="rounded-md border border-[#fecdca] bg-[#fef3f2] p-2 text-[#b42318] transition-colors hover:bg-[#b42318] hover:text-white"
+                    className="rounded-md border border-ssci-danger-border bg-ssci-danger-soft p-2 text-ssci-danger transition-colors hover:bg-ssci-danger hover:text-white"
                     aria-label={`Hapus materi ${l.title}`}
                     title="Hapus Materi"
                   >
@@ -2285,20 +2276,20 @@ export function AdminDashboard({
           </div>
 
           <div className="space-y-6">
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-              <h2 className="font-display text-base font-bold text-[#161b26]">
+            <div className="rounded-xl border border-ssci-border bg-white p-5">
+              <h2 className="font-display text-base font-bold text-ssci-ink">
                 PR / Tugas aktif ({assignments.length})
               </h2>
-              <div className="mt-3 divide-y divide-[#e4dfd8]">
+              <div className="mt-3 divide-y divide-ssci-border">
                 {assignments.map((a) => (
                   <div
                     key={a.id}
                     className="flex items-center justify-between gap-2 py-2.5 text-xs first:pt-1 last:pb-0"
                   >
                     <div>
-                      <p className="font-bold text-[#161b26]">{a.title}</p>
-                      <p className="text-[#667085] tabular-nums">
-                        Tenggat: {a.dueDate} · {a.coachName}
+                      <p className="font-bold text-ssci-ink">{a.title}</p>
+                      <p className="text-ssci-subtle tabular-nums">
+                        Tenggat: {formatTanggalId(a.dueDate)} · {a.coachName}
                       </p>
                     </div>
                     <button
@@ -2315,7 +2306,7 @@ export function AdminDashboard({
                           },
                         })
                       }
-                      className="rounded-md border border-[#fecdca] bg-[#fef3f2] p-2 text-[#b42318] transition-colors hover:bg-[#b42318] hover:text-white"
+                      className="rounded-md border border-ssci-danger-border bg-ssci-danger-soft p-2 text-ssci-danger transition-colors hover:bg-ssci-danger hover:text-white"
                       aria-label={`Hapus PR ${a.title}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -2325,9 +2316,9 @@ export function AdminDashboard({
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+            <div className="rounded-xl border border-ssci-border bg-white p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-base font-bold text-[#161b26]">
+                <h2 className="font-display text-base font-bold text-ssci-ink">
                   Bank puzzle taktik ({puzzles.length})
                 </h2>
                 <div className="flex items-center gap-1.5">
@@ -2346,13 +2337,13 @@ export function AdminDashboard({
                         );
                       });
                     }}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#cfc8be] bg-[#faf8f5] px-2.5 py-1 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+                    className="inline-flex items-center gap-1 rounded-md border border-ssci-border-strong bg-ssci-canvas px-2.5 py-1 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
                   >
-                    <ShieldCheck className="h-3.5 w-3.5 text-[#176644]" />
+                    <ShieldCheck className="h-3.5 w-3.5 text-ssci-success" />
                     Audit Semua Puzzle
                   </button>
                   {puzzleAudit && (
-                    <span className="text-xs font-semibold text-[#525b6c] tabular-nums">
+                    <span className="text-xs font-semibold text-ssci-muted tabular-nums">
                       {puzzleAudit.done}/{puzzleAudit.total}
                     </span>
                   )}
@@ -2362,7 +2353,7 @@ export function AdminDashboard({
                       setEditingPuzzle(null);
                       setTab("puzzleBuilder");
                     }}
-                    className="rounded-md bg-[#c04954] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#a73a44]"
+                    className="rounded-md bg-ssci-rose px-2.5 py-1 text-xs font-semibold text-white hover:bg-ssci-rose-hover"
                   >
                     + Builder
                   </button>
@@ -2378,7 +2369,7 @@ export function AdminDashboard({
                   value={puzzleSearch}
                   onChange={(e) => setPuzzleSearch(e.target.value)}
                   placeholder="Cari judul/tema puzzle..."
-                  className="min-w-[160px] flex-1 rounded-md border border-[#cfc8be] bg-[#faf8f5] px-2.5 py-1.5 text-xs text-[#161b26]"
+                  className="min-w-[160px] flex-1 rounded-md border border-ssci-border-strong bg-ssci-canvas px-2.5 py-1.5 text-xs text-ssci-ink"
                 />
                 <select
                   id="admin-puzzle-status-filter"
@@ -2393,7 +2384,7 @@ export function AdminDashboard({
                         | "needs_review"
                     )
                   }
-                  className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#161b26]"
+                  className="rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ssci-ink"
                 >
                   <option value="all">Semua ({puzzles.length})</option>
                   <option value="published">Published</option>
@@ -2402,7 +2393,7 @@ export function AdminDashboard({
                 </select>
               </div>
 
-              <div className="mt-3 max-h-64 divide-y divide-[#e4dfd8] overflow-y-auto pr-1">
+              <div className="mt-3 max-h-64 divide-y divide-ssci-border overflow-y-auto pr-1">
                 {filteredPuzzles.map((p) => {
                   const st = p.status ?? "published";
                   const sourceLabel =
@@ -2418,7 +2409,7 @@ export function AdminDashboard({
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate font-semibold text-[#161b26]">
+                          <p className="truncate font-semibold text-ssci-ink">
                             {p.title}
                           </p>
                           <span
@@ -2433,7 +2424,7 @@ export function AdminDashboard({
                             {st}
                           </span>
                         </div>
-                        <p className="font-mono text-xs text-[#667085] tabular-nums">
+                        <p className="font-mono text-xs text-ssci-subtle tabular-nums">
                           ELO {p.rating} · {sourceLabel}
                           {p.isEngineVerified ? " · Terverifikasi" : ""}
                         </p>
@@ -2445,7 +2436,7 @@ export function AdminDashboard({
                             setEditingPuzzle(p);
                             setTab("puzzleBuilder");
                           }}
-                          className="rounded-md border border-[#cfc8be] bg-white p-1.5 text-[#161b26] hover:bg-[#f1ede8]"
+                          className="rounded-md border border-ssci-border-strong bg-white p-1.5 text-ssci-ink hover:bg-ssci-subtle-bg"
                           aria-label={`Edit puzzle ${p.title}`}
                           title="Edit di Puzzle Builder"
                         >
@@ -2468,7 +2459,7 @@ export function AdminDashboard({
                               },
                             })
                           }
-                          className="rounded-md p-1.5 text-[#b42318] hover:bg-[#fef3f2]"
+                          className="rounded-md p-1.5 text-ssci-danger hover:bg-ssci-danger-soft"
                           aria-label={`Hapus puzzle ${p.title}`}
                           title="Hapus Puzzle"
                         >
@@ -2489,11 +2480,11 @@ export function AdminDashboard({
         <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.2fr]">
           <div className="space-y-4">
             {/* AI Coach Quota Control */}
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-              <h2 className="font-display text-base font-bold text-[#161b26]">
+            <div className="rounded-xl border border-ssci-border bg-white p-5">
+              <h2 className="font-display text-base font-bold text-ssci-ink">
                 Kontrol kuota AI Coach Pipo
               </h2>
-              <p className="mt-1 text-xs text-[#525b6c]">
+              <p className="mt-1 text-xs text-ssci-muted">
                 Batasi pertanyaan Coach Pipo per siswa per hari untuk mengendalikan penggunaan API Gemini.
               </p>
 
@@ -2516,8 +2507,8 @@ export function AdminDashboard({
                     }}
                     className={`rounded-md border px-3.5 py-2 font-mono text-xs font-semibold tabular-nums transition-colors ${
                       globalAiDailyLimit === val
-                        ? "border-[#c04954] bg-[#c04954] text-white"
-                        : "border-[#cfc8be] bg-white text-[#161b26] hover:bg-[#f1ede8]"
+                        ? "border-ssci-rose bg-ssci-rose text-white"
+                        : "border-ssci-border-strong bg-white text-ssci-ink hover:bg-ssci-subtle-bg"
                     }`}
                   >
                     {val}x / hari
@@ -2527,11 +2518,11 @@ export function AdminDashboard({
             </div>
 
             {/* PRD v3: AI Response Cache & Database Storage Monitor */}
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+            <div className="rounded-xl border border-ssci-border bg-white p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Database className="h-4 w-4 text-[#c04954]" />
-                  <h2 className="font-display text-base font-bold text-[#161b26]">
+                  <Database className="h-4 w-4 text-ssci-rose" />
+                  <h2 className="font-display text-base font-bold text-ssci-ink">
                     AI Response Cache &amp; Status Database v3
                   </h2>
                 </div>
@@ -2547,15 +2538,15 @@ export function AdminDashboard({
                     : "Server Local JSON (Siap Migrasi Postgres)"}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-[#525b6c]">
+              <p className="mt-1 text-xs text-ssci-muted">
                 Respons AI Coach Pipo disimpan dengan hash SHA-256 per posisi FEN+langkah
                 untuk menghemat kuota Gemini API hingga ~70%.
               </p>
 
               <div className="mt-3 grid grid-cols-2 gap-3">
-                <div className="rounded-lg bg-[#faf8f5] p-3">
-                  <p className="text-xs text-[#667085]">Entri Cache Tersimpan</p>
-                  <p className="mt-0.5 font-mono text-xl font-extrabold text-[#161b26] tabular-nums">
+                <div className="rounded-lg bg-ssci-canvas p-3">
+                  <p className="text-xs text-ssci-subtle">Entri Cache Tersimpan</p>
+                  <p className="mt-0.5 font-mono text-xl font-extrabold text-ssci-ink tabular-nums">
                     {aiCacheStats?.totalEntries ?? 0}
                   </p>
                 </div>
@@ -2574,7 +2565,7 @@ export function AdminDashboard({
                 <button
                   type="button"
                   onClick={fetchAiCacheStats}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3 py-1.5 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   Segarkan Statistik
@@ -2616,7 +2607,7 @@ export function AdminDashboard({
                       },
                     })
                   }
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-1.5 text-xs font-semibold text-[#b42318] hover:bg-[#fee4e2] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-ssci-danger-border bg-ssci-danger-soft px-3 py-1.5 text-xs font-semibold text-ssci-danger hover:bg-ssci-danger-soft disabled:opacity-50"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   {clearingCache ? "Membersihkan..." : "Bersihkan AI Cache"}
@@ -2625,8 +2616,8 @@ export function AdminDashboard({
             </div>
 
             {/* Operational Maintenance & Backup */}
-            <div className="space-y-2.5 rounded-xl border border-[#e4dfd8] bg-white p-5">
-              <h2 className="font-display text-base font-bold text-[#161b26]">
+            <div className="space-y-2.5 rounded-xl border border-ssci-border bg-white p-5">
+              <h2 className="font-display text-base font-bold text-ssci-ink">
                 Operasional &amp; backup data
               </h2>
 
@@ -2653,36 +2644,36 @@ export function AdminDashboard({
                     },
                   })
                 }
-                className="flex w-full items-center justify-between rounded-md border border-[#cfc8be] bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                className="flex w-full items-center justify-between rounded-md border border-ssci-border-strong bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
               >
                 <span>Reset Leaderboard Mingguan &amp; Isi Ulang Streak Freeze</span>
-                <RefreshCw className="h-4 w-4 text-[#525b6c]" />
+                <RefreshCw className="h-4 w-4 text-ssci-muted" />
               </button>
 
               <button
                 type="button"
                 onClick={exportAllStudentsCsv}
-                className="flex w-full items-center justify-between rounded-md border border-[#cfc8be] bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                className="flex w-full items-center justify-between rounded-md border border-ssci-border-strong bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
               >
                 <span>Export Laporan Seluruh Siswa (CSV)</span>
-                <Download className="h-4 w-4 text-[#525b6c]" />
+                <Download className="h-4 w-4 text-ssci-muted" />
               </button>
 
               <button
                 type="button"
                 onClick={exportSchoolBackupJson}
-                className="flex w-full items-center justify-between rounded-md border border-[#cfc8be] bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                className="flex w-full items-center justify-between rounded-md border border-ssci-border-strong bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
               >
                 <span>Download Backup Lengkap Sekolah (JSON)</span>
-                <Download className="h-4 w-4 text-[#525b6c]" />
+                <Download className="h-4 w-4 text-ssci-muted" />
               </button>
 
               <label
                 htmlFor="admin-restore-backup-input"
-                className="flex w-full cursor-pointer items-center justify-between rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3.5 py-2.5 text-left text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                className="flex w-full cursor-pointer items-center justify-between rounded-md border border-ssci-border-strong bg-ssci-canvas px-3.5 py-2.5 text-left text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
               >
                 <span>Restore Backup Sekolah dari File JSON</span>
-                <Upload className="h-4 w-4 text-[#a4343f]" />
+                <Upload className="h-4 w-4 text-ssci-rose-ink" />
                 <input
                   id="admin-restore-backup-input"
                   type="file"
@@ -2710,7 +2701,7 @@ export function AdminDashboard({
                     },
                   })
                 }
-                className="flex w-full items-center justify-between rounded-md border border-[#fecdca] bg-[#fef3f2] px-3.5 py-2.5 text-left text-xs font-semibold text-[#b42318] transition-colors hover:bg-[#b42318] hover:text-white"
+                className="flex w-full items-center justify-between rounded-md border border-ssci-danger-border bg-ssci-danger-soft px-3.5 py-2.5 text-left text-xs font-semibold text-ssci-danger transition-colors hover:bg-ssci-danger hover:text-white"
               >
                 <span>Reset Data Demo Kurikulum &amp; Progres Lokal</span>
                 <Trash2 className="h-4 w-4" />
@@ -2719,25 +2710,25 @@ export function AdminDashboard({
           </div>
 
           {/* Full Audit Log */}
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-            <h2 className="font-display text-base font-bold text-[#161b26]">
+          <div className="rounded-xl border border-ssci-border bg-white p-5">
+            <h2 className="font-display text-base font-bold text-ssci-ink">
               Audit log aktivitas admin ({auditLogs.length})
             </h2>
-            <div className="mt-3 max-h-[460px] divide-y divide-[#e4dfd8] overflow-y-auto pr-1">
+            <div className="mt-3 max-h-[460px] divide-y divide-ssci-border overflow-y-auto pr-1">
               {auditLogs.map((log) => (
                 <div key={log.id} className="py-2.5 first:pt-1 last:pb-0">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#a4343f]">
+                    <span className="font-semibold text-ssci-rose-ink">
                       {log.action}
                     </span>
-                    <span className="font-mono text-xs text-[#667085] tabular-nums">
+                    <span className="font-mono text-xs text-ssci-subtle tabular-nums">
                       {log.timestamp}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-[#161b26]">
+                  <p className="mt-0.5 text-xs text-ssci-ink">
                     {log.detail}
                   </p>
-                  <p className="mt-0.5 text-xs text-[#667085]">
+                  <p className="mt-0.5 text-xs text-ssci-subtle">
                     Aktor: {log.actor}
                   </p>
                 </div>

@@ -19,6 +19,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { ChessBoard } from "@/components/ChessBoard";
+import { Button } from "@/components/ui/Button";
 import { playChessSfx, speakIndonesian } from "@/lib/audio-manager";
 import {
   analyzeFullGameWithStockfish,
@@ -26,6 +27,7 @@ import {
   validateAndParsePgn,
 } from "@/lib/game-analyzer";
 import type { AnalyzedGameSummary } from "@/lib/game-summary";
+import { shouldHandleGameReviewArrow } from "@/lib/game-review-keys";
 import { useSsci } from "@/lib/store";
 import {
   GAME_MOVE_CLASS_META,
@@ -49,6 +51,7 @@ interface GameReviewViewProps {
   incomingGame?: IncomingGameForReview | null;
   onClearIncoming?: () => void;
   onOpenSrs?: () => void;
+  active?: boolean;
 }
 
 const SAMPLE_PGN = `[Event "Latihan Pembukaan Italia SSCI"]
@@ -62,6 +65,7 @@ export function GameReviewView({
   incomingGame,
   onClearIncoming,
   onOpenSrs,
+  active = true,
 }: GameReviewViewProps) {
   const {
     activeStudent,
@@ -537,9 +541,14 @@ export function GameReviewView({
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (!activeGame || retryModePly) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
       if (
-        e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLInputElement
+        !shouldHandleGameReviewArrow({
+          active,
+          key: e.key,
+          targetTag: target?.tagName,
+          dialogOpen: Boolean(document.querySelector("dialog[open]")),
+        })
       ) {
         return;
       }
@@ -551,16 +560,16 @@ export function GameReviewView({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeGame, retryModePly]);
+  }, [active, activeGame, retryModePly]);
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e4dfd8] pb-4">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-ssci-border pb-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#161b26]">
+          <h1 className="font-display text-2xl font-extrabold text-ssci-ink">
             Analisis Partai Otomatis
           </h1>
-          <p className="mt-1 text-sm text-[#525b6c]">
+          <p className="mt-1 text-sm text-ssci-muted">
             Evaluasi setiap langkah pakai Stockfish WASM + AI Coach Pipo, lalu perbaiki
             blunder-mu langsung di papan!
           </p>
@@ -569,11 +578,12 @@ export function GameReviewView({
         <div className="flex items-center gap-2">
           <button
             type="button"
+            aria-pressed={subTab === "analyze"}
             onClick={() => setSubTab("analyze")}
             className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-semibold transition-colors ${
               subTab === "analyze"
-                ? "bg-[#c04954] text-white"
-                : "border border-[#d8d2c9] bg-white text-[#525b6c] hover:bg-[#f1ede8]"
+                ? "bg-ssci-rose text-white"
+                : "border border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg"
             }`}
           >
             <BarChart3 className="h-4 w-4" />
@@ -581,14 +591,15 @@ export function GameReviewView({
           </button>
           <button
             type="button"
+            aria-pressed={subTab === "history"}
             onClick={() => {
               setSubTab("history");
               fetchHistory();
             }}
             className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-semibold transition-colors ${
               subTab === "history"
-                ? "bg-[#c04954] text-white"
-                : "border border-[#d8d2c9] bg-white text-[#525b6c] hover:bg-[#f1ede8]"
+                ? "bg-ssci-rose text-white"
+                : "border border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg"
             }`}
           >
             <History className="h-4 w-4" />
@@ -599,24 +610,24 @@ export function GameReviewView({
 
       {subTab === "history" && historyFailed && (
         <div className="flex flex-wrap items-center gap-2">
-          <p role="alert" className="text-sm text-[#b42318]">Riwayat belum berhasil dimuat.</p>
-          <button type="button" onClick={() => void fetchHistory()} className="rounded-md border border-[#cfc8be] px-3 py-2 text-xs font-semibold">Muat Ulang</button>
+          <p role="alert" className="text-sm text-ssci-danger">Riwayat belum berhasil dimuat.</p>
+          <button type="button" onClick={() => void fetchHistory()} className="rounded-md border border-ssci-border-strong px-3 py-2 text-xs font-semibold">Muat Ulang</button>
         </div>
       )}
       {subTab === "history" && (
-        <section className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-          <h2 className="font-display text-base font-bold text-[#161b26]">
+        <section className="rounded-xl border border-ssci-border bg-white p-5">
+          <h2 className="font-display text-base font-bold text-ssci-ink">
             Riwayat Partai Dianalisis — {activeStudent.name}
           </h2>
           {loadingHistory ? (
-            <p className="mt-4 text-sm text-[#667085]">Memuat riwayat partai...</p>
+            <p className="mt-4 text-sm text-ssci-subtle">Memuat riwayat partai...</p>
           ) : historyGames.length === 0 ? (
-            <div className="mt-4 rounded-lg border border-dashed border-[#d8d2c9] bg-[#faf8f5] p-6 text-center text-sm text-[#525b6c]">
+            <div className="mt-4 rounded-lg border border-dashed border-ssci-border-strong bg-ssci-canvas p-6 text-center text-sm text-ssci-muted">
               Belum ada partai yang dianalisis. Main lawan Bot lalu klik{" "}
               <strong>Analisis Partaiku</strong>, atau tempel PGN dari Lichess/Chess.com!
             </div>
           ) : (
-            <div className="mt-4 divide-y divide-[#eee9e2]">
+            <div className="mt-4 divide-y divide-ssci-border">
               {historyGames.map((g) => {
                 return (
                   <div
@@ -624,20 +635,20 @@ export function GameReviewView({
                     className="flex flex-wrap items-center justify-between gap-3 py-3"
                   >
                     <div>
-                      <p className="text-sm font-bold text-[#161b26]">
+                      <p className="text-sm font-bold text-ssci-ink">
                         vs {g.opponentName}{" "}
-                        <span className="ml-1 rounded bg-[#f1ede8] px-1.5 py-0.5 text-xs font-semibold text-[#525b6c]">
+                        <span className="ml-1 rounded bg-ssci-subtle-bg px-1.5 py-0.5 text-xs font-semibold text-ssci-muted">
                           {g.playerColor === "white" ? "Putih" : "Hitam"}
                         </span>
                       </p>
-                      <p className="mt-0.5 text-xs text-[#667085]">
+                      <p className="mt-0.5 text-xs text-ssci-subtle">
                         {new Date(g.createdAt).toLocaleString("id-ID")} · {g.plyCount}{" "}
                         langkah · Blunder: {g.blunderCount} · Perbaikan selesai:{" "}
                         {g.retriesSolved}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="rounded-md bg-[#ecfdf3] px-2.5 py-1 text-xs font-extrabold text-[#15803d] tabular-nums">
+                      <span className="rounded-md bg-[var(--illust-ecfdf3)] px-2.5 py-1 text-xs font-extrabold text-[var(--illust-15803d)] tabular-nums">
                         Akurasi {g.playerAccuracy}%
                       </span>
                       <button
@@ -657,7 +668,7 @@ export function GameReviewView({
                             })
                             .catch(() => setHistoryFailed(true));
                         }}
-                        className="rounded-md bg-[#161b26] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2a3245]"
+                        className="rounded-md bg-ssci-ink px-3 py-1.5 text-xs font-semibold text-white hover:bg-ssci-ink-hover"
                       >
                         Buka Review
                       </button>
@@ -673,13 +684,13 @@ export function GameReviewView({
       {subTab === "analyze" && (
         <>
           {/* PGN Import / Quick Analyze Panel */}
-          <section className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+          <section className="rounded-xl border border-ssci-border bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="font-display text-sm font-bold text-[#161b26]">
+                <h2 className="font-display text-sm font-bold text-ssci-ink">
                   Tempel atau Upload PGN (Lichess / Chess.com / Turnamen OTB)
                 </h2>
-                <p className="text-xs text-[#667085]">
+                <p className="text-xs text-ssci-subtle">
                   Analisis berjalan 100% di browser dengan Stockfish WASM dan divalidasi aturan
                   FIDE.
                 </p>
@@ -693,13 +704,13 @@ export function GameReviewView({
                     setPlayerColor("white");
                     setPgnError(null);
                   }}
-                  className="rounded-md border border-[#d8d2c9] bg-[#faf8f5] px-2.5 py-1.5 text-xs font-semibold text-[#525b6c] hover:bg-[#f1ede8]"
+                  className="rounded-md border border-ssci-border-strong bg-ssci-canvas px-2.5 py-1.5 text-xs font-semibold text-ssci-muted hover:bg-ssci-subtle-bg"
                 >
                   Pakai Contoh PGN
                 </button>
                 <label
                   htmlFor="pgn-upload-input"
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#d8d2c9] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
                 >
                   <FileUp className="h-3.5 w-3.5" />
                   Upload .pgn
@@ -708,7 +719,7 @@ export function GameReviewView({
                     type="file"
                     accept=".pgn,.txt"
                     onChange={handlePgnFileUpload}
-                    className="hidden"
+                    className="sr-only"
                   />
                 </label>
               </div>
@@ -722,12 +733,12 @@ export function GameReviewView({
                 value={pgnInput}
                 onChange={(e) => setPgnInput(e.target.value)}
                 placeholder="Tempel notasi PGN di sini, misal: 1. e4 e5 2. Nf3 Nc6 3. Bc4 ..."
-                className="w-full rounded-lg border border-[#d8d2c9] bg-[#faf8f5] p-2.5 font-mono text-xs text-[#161b26] focus-visible:border-[#c04954] focus-visible:outline-2 focus-visible:outline-[#c04954]"
+                className="w-full rounded-lg border border-ssci-border-strong bg-ssci-canvas p-2.5 font-mono text-xs text-ssci-ink focus-visible:border-ssci-rose focus-visible:outline-2 focus-visible:outline-ssci-rose"
               />
               <div className="space-y-2">
                 <label
                   htmlFor="pgn-opponent-input"
-                  className="block text-xs font-semibold text-[#525b6c]"
+                  className="block text-xs font-semibold text-ssci-muted"
                 >
                   Nama Lawan / Acara
                   <input
@@ -735,12 +746,12 @@ export function GameReviewView({
                     type="text"
                     value={opponentName}
                     onChange={(e) => setOpponentName(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-[#d8d2c9] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                    className="mt-1 w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                   />
                 </label>
                 <label
                   htmlFor="pgn-color-select"
-                  className="block text-xs font-semibold text-[#525b6c]"
+                  className="block text-xs font-semibold text-ssci-muted"
                 >
                   Warna Saya
                   <select
@@ -749,7 +760,7 @@ export function GameReviewView({
                     onChange={(e) =>
                       setPlayerColor(e.target.value as "white" | "black")
                     }
-                    className="mt-1 w-full rounded-md border border-[#d8d2c9] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                    className="mt-1 w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                   >
                     <option value="white">Putih (White)</option>
                     <option value="black">Hitam (Black)</option>
@@ -758,8 +769,7 @@ export function GameReviewView({
               </div>
               <div className="flex flex-col justify-end gap-2">
                 {!analyzing ? (
-                  <button
-                    type="button"
+                  <Button
                     onClick={() =>
                       runAnalysis({
                         pgn: pgnInput,
@@ -768,16 +778,15 @@ export function GameReviewView({
                         source: "pgn_import",
                       })
                     }
-                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-[#c04954] px-4 py-2 text-sm font-bold text-white hover:bg-[#a73a44]"
                   >
                     <Play className="h-4 w-4" />
                     Analisis Sekarang
-                  </button>
+                  </Button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => abortRef.current?.abort()}
-                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-[#161b26] px-4 py-2 text-sm font-bold text-white hover:bg-[#2a3245]"
+                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-ssci-ink px-4 py-2 text-sm font-bold text-white hover:bg-ssci-ink-hover"
                   >
                     <Square className="h-3.5 w-3.5" />
                     Batalkan
@@ -787,8 +796,8 @@ export function GameReviewView({
             </div>
 
             {analyzing && (
-              <div className="mt-3 rounded-lg bg-[#fdf2f3] p-3">
-                <div className="flex items-center justify-between text-xs font-semibold text-[#a4343f]">
+              <div className="mt-3 rounded-lg bg-ssci-rose-soft p-3">
+                <div className="flex items-center justify-between text-xs font-semibold text-ssci-rose-ink">
                   <span>
                     Menganalisis langkah {progress.cur} / {progress.total} dengan Stockfish
                     WASM...
@@ -802,7 +811,7 @@ export function GameReviewView({
                 </div>
                 <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white">
                   <div
-                    className="h-full rounded-full bg-[#c04954] transition-[width] duration-200"
+                    className="h-full rounded-full bg-ssci-rose transition-[width] duration-200"
                     style={{
                       width: `${
                         progress.total > 0
@@ -824,11 +833,11 @@ export function GameReviewView({
 
             {pendingGame?.studentId === activeStudent.id && (
               <div className="flex flex-wrap items-center gap-2">
-                <p role="status" className="text-xs text-[#525b6c]">
+                <p role="status" className="text-xs text-ssci-muted">
                   {gameSaving ? "Menyimpan hasil analisis…" : "Hasil belum tersimpan. Analisis masih tersedia di layar ini."}
                 </p>
                 {gameSaveFailed && <button type="button" onClick={() => void persistAnalysis(pendingGame)}
-                  className="rounded-md border border-[#cfc8be] px-3 py-2 text-xs font-semibold">
+                  className="rounded-md border border-ssci-border-strong px-3 py-2 text-xs font-semibold">
                   Coba Simpan Lagi
                 </button>}
               </div>
@@ -854,7 +863,7 @@ export function GameReviewView({
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,510px)_1fr]">
               {/* Left: Board + Controls + Eval Chart */}
               <div className="space-y-4">
-                <div className="rounded-xl border border-[#e4dfd8] bg-white p-4">
+                <div className="rounded-xl border border-ssci-border bg-white p-4">
                   {retryModePly && (
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950">
                       <span>
@@ -904,7 +913,7 @@ export function GameReviewView({
                               ? "bg-emerald-50 text-emerald-900"
                               : retryFeedback.type === "err"
                               ? "bg-rose-50 text-rose-900"
-                              : "bg-[#faf8f5] text-[#161b26]"
+                              : "bg-ssci-canvas text-ssci-ink"
                           }`}
                         >
                           {retryFeedback.text}
@@ -916,7 +925,7 @@ export function GameReviewView({
                           onClick={() =>
                             setRetryHintStage((s) => (s < 2 ? ((s + 1) as 1 | 2) : 2))
                           }
-                          className="inline-flex items-center gap-1.5 rounded-md border border-[#d8d2c9] bg-white px-3 py-1.5 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
                         >
                           <Lightbulb className="h-3.5 w-3.5 text-amber-600" />
                           {retryHintStage === 0
@@ -933,7 +942,7 @@ export function GameReviewView({
                         <button
                           type="button"
                           onClick={() => setPlyCursor(0)}
-                          className="rounded-md border border-[#d8d2c9] p-1.5 text-[#525b6c] hover:bg-[#f1ede8]"
+                          className="rounded-md border border-ssci-border-strong p-1.5 text-ssci-muted hover:bg-ssci-subtle-bg"
                           aria-label="Langkah awal"
                         >
                           <ChevronsLeft className="h-4 w-4" />
@@ -941,7 +950,7 @@ export function GameReviewView({
                         <button
                           type="button"
                           onClick={() => setPlyCursor((c) => Math.max(0, c - 1))}
-                          className="rounded-md border border-[#d8d2c9] p-1.5 text-[#525b6c] hover:bg-[#f1ede8]"
+                          className="rounded-md border border-ssci-border-strong p-1.5 text-ssci-muted hover:bg-ssci-subtle-bg"
                           aria-label="Langkah sebelumnya"
                         >
                           <ChevronLeft className="h-4 w-4" />
@@ -951,7 +960,7 @@ export function GameReviewView({
                           onClick={() =>
                             setPlyCursor((c) => Math.min(activeGame.plies.length, c + 1))
                           }
-                          className="rounded-md border border-[#d8d2c9] p-1.5 text-[#525b6c] hover:bg-[#f1ede8]"
+                          className="rounded-md border border-ssci-border-strong p-1.5 text-ssci-muted hover:bg-ssci-subtle-bg"
                           aria-label="Langkah berikutnya"
                         >
                           <ChevronRight className="h-4 w-4" />
@@ -959,13 +968,13 @@ export function GameReviewView({
                         <button
                           type="button"
                           onClick={() => setPlyCursor(activeGame.plies.length)}
-                          className="rounded-md border border-[#d8d2c9] p-1.5 text-[#525b6c] hover:bg-[#f1ede8]"
+                          className="rounded-md border border-ssci-border-strong p-1.5 text-ssci-muted hover:bg-ssci-subtle-bg"
                           aria-label="Langkah terakhir"
                         >
                           <ChevronsRight className="h-4 w-4" />
                         </button>
                       </div>
-                      <span className="font-mono text-xs font-semibold text-[#525b6c] tabular-nums">
+                      <span className="font-mono text-xs font-semibold text-ssci-muted tabular-nums">
                         Langkah {plyCursor} / {activeGame.plies.length}
                       </span>
                     </div>
@@ -973,31 +982,33 @@ export function GameReviewView({
                 </div>
 
                 {/* Interactive Evaluation Chart */}
-                <div className="rounded-xl border border-[#e4dfd8] bg-white p-4">
+                <div className="rounded-xl border border-ssci-border bg-white p-4">
                   <div className="mb-2 flex items-center justify-between">
-                    <p className="text-xs font-bold text-[#161b26]">
+                    <p className="text-xs font-bold text-ssci-ink">
                       Grafik Evaluasi (Klik titik untuk lompat ke langkah)
                     </p>
-                    <span className="text-xs text-[#667085]">
+                    <span className="text-xs text-ssci-subtle">
                       Atas = Putih unggul · Bawah = Hitam unggul
                     </span>
                   </div>
                   <svg
                     viewBox={`0 0 ${Math.max(activeGame.plies.length * 14, 140)} 84`}
-                    className="h-24 w-full overflow-visible rounded-lg bg-[#faf8f5]"
+                    className="h-24 w-full overflow-visible rounded-lg bg-ssci-canvas"
+                    role="img"
+                    aria-label="Grafik evaluasi partai"
                   >
                     <line
                       x1={0}
                       y1={42}
                       x2={Math.max(activeGame.plies.length * 14, 140)}
                       y2={42}
-                      stroke="#d8d2c9"
+                      stroke="var(--illust-d8d2c9)"
                       strokeDasharray="3 3"
                     />
                     {activeGame.plies.length > 1 && (
                       <polyline
                         fill="none"
-                        stroke="#c04954"
+                        stroke="var(--illust-c04954)"
                         strokeWidth={2}
                         points={activeGame.plies
                           .map((p, idx) => {
@@ -1016,27 +1027,40 @@ export function GameReviewView({
                       const isActive = plyCursor === p.ply;
                       const dotColor =
                         p.classification === "blunder"
-                          ? "#e11d48"
+                          ? "var(--illust-e11d48)"
                           : p.classification === "mistake"
-                          ? "#ea580c"
+                          ? "var(--illust-ea580c)"
                           : p.classification === "brilliant"
-                          ? "#0891b2"
+                          ? "var(--illust-0891b2)"
                           : isActive
-                          ? "#161b26"
-                          : "#94a3b8";
+                          ? "var(--illust-161b26)"
+                          : "var(--illust-94a3b8)";
                       return (
-                        <circle
-                          key={p.ply}
-                          cx={x}
-                          cy={y}
-                          r={isActive ? 5 : p.classification === "blunder" ? 4 : 2.8}
-                          fill={dotColor}
-                          className="cursor-pointer"
-                          onClick={() => {
-                            setRetryModePly(null);
-                            setPlyCursor(p.ply);
-                          }}
-                        />
+                        <g key={p.ply}>
+                          <circle
+                            cx={x}
+                            cy={y}
+                            r={isActive ? 5 : p.classification === "blunder" ? 4 : 2.8}
+                            fill={dotColor}
+                            className="cursor-pointer"
+                            onClick={() => {
+                              setRetryModePly(null);
+                              setPlyCursor(p.ply);
+                            }}
+                          />
+                          <foreignObject x={x - 8} y={y - 8} width={16} height={16}>
+                            <button
+                              type="button"
+                              data-compact=""
+                              className="h-4 w-4 opacity-0"
+                              aria-label={`Langkah ${p.ply}`}
+                              onClick={() => {
+                                setRetryModePly(null);
+                                setPlyCursor(p.ply);
+                              }}
+                            />
+                          </foreignObject>
+                        </g>
                       );
                     })}
                   </svg>
@@ -1046,21 +1070,21 @@ export function GameReviewView({
               {/* Right: Accuracy Card, Retry Blunder Queue, AI Coach & Move Table */}
               <div className="space-y-4">
                 {/* Accuracy Strip */}
-                <section className="rounded-xl border border-[#e4dfd8] bg-white p-4">
+                <section className="rounded-xl border border-ssci-border bg-white p-4">
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <div className="rounded-lg bg-[#faf8f5] p-3">
-                      <p className="text-xs font-semibold text-[#667085]">
+                    <div className="rounded-lg bg-ssci-canvas p-3">
+                      <p className="text-xs font-semibold text-ssci-subtle">
                         Akurasi Putih
                       </p>
-                      <p className="mt-0.5 text-xl font-extrabold text-[#161b26] tabular-nums">
+                      <p className="mt-0.5 text-xl font-extrabold text-ssci-ink tabular-nums">
                         {activeGame.accuracyWhite}%
                       </p>
                     </div>
-                    <div className="rounded-lg bg-[#faf8f5] p-3">
-                      <p className="text-xs font-semibold text-[#667085]">
+                    <div className="rounded-lg bg-ssci-canvas p-3">
+                      <p className="text-xs font-semibold text-ssci-subtle">
                         Akurasi Hitam
                       </p>
-                      <p className="mt-0.5 text-xl font-extrabold text-[#161b26] tabular-nums">
+                      <p className="mt-0.5 text-xl font-extrabold text-ssci-ink tabular-nums">
                         {activeGame.accuracyBlack}%
                       </p>
                     </div>
@@ -1089,7 +1113,7 @@ export function GameReviewView({
                       style={{
                         backgroundColor:
                           GAME_MOVE_CLASS_META[currentPly.classification].bg,
-                        borderColor: "#e4dfd8",
+                        borderColor: "var(--illust-e4dfd8)",
                       }}
                     >
                       <div>
@@ -1104,9 +1128,9 @@ export function GameReviewView({
                           {GAME_MOVE_CLASS_META[currentPly.classification].label}{" "}
                           {GAME_MOVE_CLASS_META[currentPly.classification].short}
                         </p>
-                        <p className="mt-0.5 text-xs text-[#525b6c]">
+                        <p className="mt-0.5 text-xs text-ssci-muted">
                           Rekomendasi Stockfish:{" "}
-                          <strong className="font-mono text-[#161b26]">
+                          <strong className="font-mono text-ssci-ink">
                             {currentPly.bestMoveSan}
                           </strong>{" "}
                           (Selisih: {(currentPly.cpl / 100).toFixed(2)} pion)
@@ -1115,26 +1139,22 @@ export function GameReviewView({
                       {(currentPly.classification === "blunder" ||
                         currentPly.classification === "mistake") &&
                         !currentPly.retrySolved && (
-                          <button
-                            type="button"
-                            onClick={() => startRetryBlunder(currentPly)}
-                            className="inline-flex items-center gap-1.5 rounded-md bg-[#c04954] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#a73a44]"
-                          >
+                          <Button onClick={() => startRetryBlunder(currentPly)}>
                             <RotateCcw className="h-3.5 w-3.5" />
                             Perbaiki Langkah Ini
-                          </button>
+                          </Button>
                         )}
                     </div>
                   )}
                 </section>
 
                 {/* Retry Blunder Action List */}
-                <section className="rounded-xl border border-[#e4dfd8] bg-white p-4">
+                <section className="rounded-xl border border-ssci-border bg-white p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-display text-sm font-bold text-[#161b26]">
+                    <h3 className="font-display text-sm font-bold text-ssci-ink">
                       Coba Perbaiki Blunder-mu! ({playerMistakesAndBlunders.length})
                     </h3>
-                    <span className="text-xs font-semibold text-[#667085]">
+                    <span className="text-xs font-semibold text-ssci-subtle">
                       +15 XP tiap perbaikan
                     </span>
                   </div>
@@ -1147,10 +1167,10 @@ export function GameReviewView({
                       {playerMistakesAndBlunders.map((p) => (
                         <div
                           key={p.ply}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-[#eee9e2] bg-[#faf8f5] px-3 py-2"
+                          className="flex items-center justify-between gap-2 rounded-lg border border-ssci-border bg-ssci-canvas px-3 py-2"
                         >
                           <div className="text-xs">
-                            <span className="font-bold text-[#161b26]">
+                            <span className="font-bold text-ssci-ink">
                               Langkah {p.moveNumber}: {p.movePlayedSan}
                             </span>{" "}
                             <span
@@ -1173,7 +1193,7 @@ export function GameReviewView({
                             <button
                               type="button"
                               onClick={() => startRetryBlunder(p)}
-                              className="rounded-md bg-[#c04954] px-2.5 py-1 text-xs font-bold text-white hover:bg-[#a73a44]"
+                              className="rounded-md bg-ssci-rose px-2.5 py-1 text-xs font-bold text-white hover:bg-ssci-rose-hover"
                             >
                               Coba Perbaiki
                             </button>
@@ -1185,9 +1205,9 @@ export function GameReviewView({
                 </section>
 
                 {/* AI Coach Pipo Panel */}
-                <section className="rounded-xl border border-[#e4dfd8] bg-white p-4">
+                <section className="rounded-xl border border-ssci-border bg-white p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-display text-sm font-bold text-[#161b26]">
+                    <h3 className="font-display text-sm font-bold text-ssci-ink">
                       Penjelasan Coach Pipo (AI Cache Hemat Kuota)
                     </h3>
                     <div className="flex gap-1.5">
@@ -1195,7 +1215,7 @@ export function GameReviewView({
                         type="button"
                         disabled={aiLoading}
                         onClick={() => askAiCoach("move")}
-                        className="rounded-md border border-[#d8d2c9] bg-[#faf8f5] px-2.5 py-1 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8] disabled:opacity-50"
+                        className="rounded-md border border-ssci-border-strong bg-ssci-canvas px-2.5 py-1 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg disabled:opacity-50"
                       >
                         Jelaskan Langkah Ini
                       </button>
@@ -1203,21 +1223,24 @@ export function GameReviewView({
                         type="button"
                         disabled={aiLoading}
                         onClick={() => askAiCoach("summary")}
-                        className="rounded-md bg-[#161b26] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#2a3245] disabled:opacity-50"
+                        className="rounded-md bg-ssci-ink px-2.5 py-1 text-xs font-semibold text-white hover:bg-ssci-ink-hover disabled:opacity-50"
                       >
                         Ringkasan Partai
                       </button>
                     </div>
                   </div>
                   {aiLoading && (
-                    <p className="mt-2.5 text-xs text-[#667085]">
+                    <p className="mt-2.5 text-xs text-ssci-subtle">
                       Coach Pipo sedang memeriksa posisi...
                     </p>
                   )}
                   {aiCard && !aiLoading && (
-                    <div className="mt-3 rounded-lg bg-[#faf8f5] p-3 text-xs space-y-1.5">
+                    <div
+                      role={aiCard.headline.includes("istirahat") ? "alert" : "status"}
+                      className="mt-3 rounded-lg bg-ssci-canvas p-3 text-xs space-y-1.5"
+                    >
                       <div className="flex items-start justify-between gap-2">
-                        <p className="font-bold text-[#161b26]">{aiCard.headline}</p>
+                        <p className="font-bold text-ssci-ink">{aiCard.headline}</p>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {aiCard.cached && (
                             <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-bold text-emerald-800">
@@ -1233,24 +1256,24 @@ export function GameReviewView({
                                 { muted: soundMuted }
                               )
                             }
-                            className="inline-flex items-center gap-1 rounded border border-[#d8d2c9] bg-white px-2 py-0.5 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8] disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded border border-ssci-border-strong bg-white px-2 py-0.5 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg disabled:opacity-50"
                           >
                             <Volume2 className="h-3 w-3" />
                             Bacakan
                           </button>
                         </div>
                       </div>
-                      <p className="text-[#374151] leading-relaxed">
+                      <p className="text-[var(--illust-374151)] leading-relaxed">
                         {aiCard.explanation}
                       </p>
-                      <p className="font-semibold text-[#a4343f]">{aiCard.tip}</p>
+                      <p className="font-semibold text-ssci-rose-ink">{aiCard.tip}</p>
                     </div>
                   )}
                 </section>
 
                 {/* Move List */}
-                <section className="rounded-xl border border-[#e4dfd8] bg-white p-4">
-                  <h3 className="font-display text-sm font-bold text-[#161b26]">
+                <section className="rounded-xl border border-ssci-border bg-white p-4">
+                  <h3 className="font-display text-sm font-bold text-ssci-ink">
                     Daftar Langkah
                   </h3>
                   <div className="mt-2.5 grid max-h-56 grid-cols-2 gap-1.5 overflow-y-auto pr-1 text-xs">
@@ -1267,8 +1290,8 @@ export function GameReviewView({
                           }}
                           className={`flex items-center justify-between rounded-md border px-2.5 py-1.5 text-left font-mono transition-colors ${
                             active
-                              ? "border-[#c04954] bg-[#fdf2f3] font-bold"
-                              : "border-[#eee9e2] bg-[#faf8f5] hover:bg-[#f1ede8]"
+                              ? "border-ssci-rose bg-ssci-rose-soft font-bold"
+                              : "border-ssci-border bg-ssci-canvas hover:bg-ssci-subtle-bg"
                           }`}
                         >
                           <span>

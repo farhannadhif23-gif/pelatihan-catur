@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { BotAvatar } from "@/components/BotAvatar";
 import { ChessBoard } from "@/components/ChessBoard";
+import { Button } from "@/components/ui/Button";
 import type { IncomingGameForReview } from "@/components/GameReviewView";
 import { PipoMascot } from "@/components/PipoMascot";
 import { BOT_PERSONAS } from "@/data/curriculum";
@@ -179,7 +180,7 @@ const CLASS_BADGE_STYLE: Record<MoveClassification, string> = {
   "Langkah Bagus": "bg-sky-50 text-sky-700 border-sky-200",
   "Kurang Tepat": "bg-amber-50 text-amber-800 border-amber-200",
   Kesalahan: "bg-rose-50 text-rose-800 border-rose-200",
-  Blunder: "bg-[#c04954] text-white border-[#c04954]",
+  Blunder: "bg-ssci-rose text-white border-ssci-rose",
 };
 
 export function PracticeBotView({
@@ -803,26 +804,27 @@ export function PracticeBotView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 border-b border-[#e4dfd8] pb-5 md:flex-row md:items-end md:justify-between">
+      <div className="flex flex-col gap-4 border-b border-ssci-border pb-5 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#161b26] sm:text-3xl">
+          <h1 className="font-display text-2xl font-extrabold text-ssci-ink sm:text-3xl">
             Sparring Bot &amp; Coach Pipo
           </h1>
-          <p className="mt-1 text-sm text-[#525b6c]">
+          <p className="mt-1 text-sm text-ssci-muted">
             Latih posisi drill atau sparring melawan {BOT_PERSONAS.length} karakter GM &amp; Streamer ({engineBadge}) dari Pipo Junior 400 hingga GM Magnus Carlsen 2882.
           </p>
         </div>
 
-        <div className="flex rounded-md border border-[#cfc8be] bg-white p-0.5">
+        <div className="flex rounded-md border border-ssci-border-strong bg-white p-0.5">
           <button
             type="button"
+            aria-pressed={mode === "drill"}
             onClick={() =>
               startSession("drill", selectedDrill, selectedBot, "w")
             }
             className={`inline-flex items-center gap-1.5 rounded px-3.5 py-2 text-xs font-semibold transition-colors ${
               mode === "drill"
-                ? "bg-[#c04954] text-white"
-                : "text-[#525b6c] hover:text-[#161b26]"
+                ? "bg-ssci-rose text-white"
+                : "text-ssci-muted hover:text-ssci-ink"
             }`}
           >
             <Swords className="h-3.5 w-3.5" />
@@ -830,13 +832,14 @@ export function PracticeBotView({
           </button>
           <button
             type="button"
+            aria-pressed={mode === "sparring"}
             onClick={() =>
               startSession("sparring", selectedDrill, selectedBot, playerColor)
             }
             className={`inline-flex items-center gap-1.5 rounded px-3.5 py-2 text-xs font-semibold transition-colors ${
               mode === "sparring"
-                ? "bg-[#c04954] text-white"
-                : "text-[#525b6c] hover:text-[#161b26]"
+                ? "bg-ssci-rose text-white"
+                : "text-ssci-muted hover:text-ssci-ink"
             }`}
           >
             <Bot className="h-3.5 w-3.5" />
@@ -860,14 +863,14 @@ export function PracticeBotView({
               }}
               className={`rounded-md border px-3.5 py-2 text-left text-xs transition-colors ${
                 selectedDrill.id === d.id
-                  ? "border-[#c04954] bg-[#c04954] text-white"
-                  : "border-[#cfc8be] bg-white text-[#161b26] hover:bg-[#f1ede8]"
+                  ? "border-ssci-rose bg-ssci-rose text-white"
+                  : "border-ssci-border-strong bg-white text-ssci-ink hover:bg-ssci-subtle-bg"
               }`}
             >
               <span className="block font-semibold">{d.title}</span>
               <span
                 className={`text-xs tabular-nums ${
-                  selectedDrill.id === d.id ? "text-white/90" : "text-[#667085]"
+                  selectedDrill.id === d.id ? "text-white/90" : "text-ssci-subtle"
                 }`}
               >
                 {d.category} · +{d.xpReward} XP
@@ -893,8 +896,8 @@ export function PracticeBotView({
                 onClick={() => setBotTierFilter(tf.id)}
                 className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
                   botTierFilter === tf.id
-                    ? "border-[#161b26] bg-[#161b26] text-white"
-                    : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8]"
+                    ? "border-ssci-ink bg-ssci-ink text-white"
+                    : "border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg"
                 }`}
               >
                 {tf.label}
@@ -918,8 +921,8 @@ export function PracticeBotView({
                   }
                   className={`flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
                     active
-                      ? "border-[#c04954] bg-[#fdf2f3]"
-                      : "border-[#e4dfd8] bg-white hover:border-[#c04954]/60 hover:bg-[#faf8f5]"
+                      ? "border-ssci-rose bg-ssci-rose-soft"
+                      : "border-ssci-border bg-white hover:border-ssci-rose/60 hover:bg-ssci-canvas"
                   }`}
                 >
                   <BotAvatar
@@ -929,18 +932,18 @@ export function PracticeBotView({
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <p className="truncate text-xs font-extrabold text-[#161b26]">
+                      <p className="truncate text-xs font-extrabold text-ssci-ink">
                         {b.name}
                       </p>
                     </div>
-                    <p className="text-xs font-bold text-[#a4343f] tabular-nums">
+                    <p className="text-xs font-bold text-ssci-rose-ink tabular-nums">
                       {b.titleBadge} · {b.elo}
                     </p>
-                    <p className="mt-0.5 truncate text-xs text-[#667085]">
+                    <p className="mt-0.5 truncate text-xs text-ssci-subtle">
                       {b.playStyle}
                     </p>
                     {wins > 0 && (
-                      <span className="mt-1 inline-block rounded-full border border-[#bfe6d2] bg-[#edf8f2] px-2 py-0.5 text-xs font-bold text-[#176644] tabular-nums">
+                      <span className="mt-1 inline-block rounded-full border border-ssci-success-border bg-ssci-success-soft px-2 py-0.5 text-xs font-bold text-ssci-success tabular-nums">
                         Menang {wins}x
                       </span>
                     )}
@@ -951,9 +954,9 @@ export function PracticeBotView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 rounded-md border border-[#e4dfd8] bg-white px-2.5 py-1.5 text-xs">
-              <Clock className="h-3.5 w-3.5 text-[#525b6c]" />
-              <span className="font-semibold text-[#525b6c]">Jam Catur:</span>
+            <div className="inline-flex items-center gap-1.5 rounded-md border border-ssci-border bg-white px-2.5 py-1.5 text-xs">
+              <Clock className="h-3.5 w-3.5 text-ssci-muted" />
+              <span className="font-semibold text-ssci-muted">Jam Catur:</span>
               {(Object.keys(CLOCK_PRESETS) as ClockPresetId[]).map((id) => (
                 <button
                   key={id}
@@ -967,10 +970,10 @@ export function PracticeBotView({
                       id
                     )
                   }
-                  className={`rounded px-2 py-0.5 text-xs font-semibold transition-colors ${
+                  className={`min-h-11 min-w-11 rounded px-2 py-0.5 text-xs font-semibold transition-colors ${
                     clockPreset === id
-                      ? "bg-[#161b26] text-white"
-                      : "text-[#525b6c] hover:bg-[#f1ede8]"
+                      ? "bg-ssci-ink text-white"
+                      : "text-ssci-muted hover:bg-ssci-subtle-bg"
                   }`}
                 >
                   {CLOCK_PRESETS[id].label}
@@ -988,7 +991,7 @@ export function PracticeBotView({
                   playerColor === "w" ? "b" : "w"
                 )
               }
-              className="ml-auto rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+              className="ml-auto rounded-md border border-ssci-border-strong bg-white px-3.5 py-2 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
             >
               Main sebagai: {playerColor === "w" ? "Putih" : "Hitam"} (Tukar)
             </button>
@@ -1000,7 +1003,7 @@ export function PracticeBotView({
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(300px,510px)_1fr]">
         <div className="space-y-2.5">
           {/* Opponent Bar + Avatar + Captures + Clock */}
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e4dfd8] bg-white px-4 py-2.5">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-ssci-border bg-white px-4 py-2.5">
             <div className="flex min-w-0 items-center gap-3">
               <BotAvatar
                 avatarKey={selectedBot.avatarKey}
@@ -1008,18 +1011,18 @@ export function PracticeBotView({
                 size={42}
               />
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold leading-tight text-[#161b26]">
+                <p className="truncate text-sm font-bold leading-tight text-ssci-ink">
                   {selectedBot.name}{" "}
-                  <span className="ml-1 font-mono text-xs font-semibold text-[#a4343f] tabular-nums">
+                  <span className="ml-1 font-mono text-xs font-semibold text-ssci-rose-ink tabular-nums">
                     {selectedBot.titleBadge} · ELO {selectedBot.elo}
                   </span>
                 </p>
-                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[#667085]">
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ssci-subtle">
                   <span>
                     {botThinking ? "Sedang menghitung langkah..." : selectedBot.tagline}
                   </span>
                   {opponentCaptures.length > 0 && (
-                    <span className="font-mono text-sm leading-none text-[#161b26]">
+                    <span className="font-mono text-sm leading-none text-ssci-ink">
                       {opponentCaptures
                         .map((p) =>
                           playerColor === "w"
@@ -1030,7 +1033,7 @@ export function PracticeBotView({
                     </span>
                   )}
                   {oppAdvantage > 0 && (
-                    <span className="rounded bg-[#f1ede8] px-1.5 py-0.5 font-mono text-xs font-bold text-[#161b26] tabular-nums">
+                    <span className="rounded bg-ssci-subtle-bg px-1.5 py-0.5 font-mono text-xs font-bold text-ssci-ink tabular-nums">
                       +{oppAdvantage}
                     </span>
                   )}
@@ -1043,8 +1046,8 @@ export function PracticeBotView({
                 <span
                   className={`rounded-md border px-2.5 py-1 font-mono text-sm font-extrabold tabular-nums ${
                     currentTurn !== playerColor && !gameOverText
-                      ? "border-[#161b26] bg-[#161b26] text-white"
-                      : "border-[#e4dfd8] bg-[#faf8f5] text-[#525b6c]"
+                      ? "border-ssci-ink bg-ssci-ink text-white"
+                      : "border-ssci-border bg-ssci-canvas text-ssci-muted"
                   }`}
                 >
                   {formatClock(opponentClock)}
@@ -1052,14 +1055,14 @@ export function PracticeBotView({
               )}
               <label
                 htmlFor="bot-eval-bar-toggle"
-                className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#525b6c]"
+                className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-ssci-muted"
               >
                 <input
                   id="bot-eval-bar-toggle"
                   type="checkbox"
                   checked={showEvalBar}
                   onChange={(e) => setShowEvalBar(e.target.checked)}
-                  className="accent-[#c04954]"
+                  className="accent-ssci-rose"
                 />
                 Eval Bar
               </label>
@@ -1081,13 +1084,13 @@ export function PracticeBotView({
           />
 
           {/* Player Bar + Captures + Clock */}
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e4dfd8] bg-white px-4 py-2">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-ssci-border bg-white px-4 py-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-              <span className="font-bold text-[#161b26]">
+              <span className="font-bold text-ssci-ink">
                 {activeStudent.name} ({playerColor === "w" ? "Putih" : "Hitam"})
               </span>
               {playerCaptures.length > 0 && (
-                <span className="font-mono text-sm leading-none text-[#161b26]">
+                <span className="font-mono text-sm leading-none text-ssci-ink">
                   {playerCaptures
                     .map((p) =>
                       playerColor === "w"
@@ -1108,9 +1111,9 @@ export function PracticeBotView({
                 className={`rounded-md border px-2.5 py-1 font-mono text-sm font-extrabold tabular-nums ${
                   currentTurn === playerColor && !gameOverText
                     ? playerClock <= 30
-                      ? "border-[#c04954] bg-[#c04954] text-white"
-                      : "border-[#161b26] bg-[#161b26] text-white"
-                    : "border-[#e4dfd8] bg-[#faf8f5] text-[#525b6c]"
+                      ? "border-ssci-rose bg-ssci-rose text-white"
+                      : "border-ssci-ink bg-ssci-ink text-white"
+                    : "border-ssci-border bg-ssci-canvas text-ssci-muted"
                 }`}
               >
                 {formatClock(playerClock)}
@@ -1120,11 +1123,9 @@ export function PracticeBotView({
 
           {/* Board Action Bar */}
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+            <Button
               onClick={handleHint}
               disabled={botThinking || hintLoading || Boolean(gameOverText)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#c04954] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44] disabled:opacity-50"
             >
               {hintLoading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1132,12 +1133,12 @@ export function PracticeBotView({
                 <Lightbulb className="h-4 w-4" />
               )}
               {hintLoading ? "Menghitung..." : "Hint Terbaik"}
-            </button>
+            </Button>
             <button
               type="button"
               onClick={handleUndo}
               disabled={fenHistory.length < 2}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8] disabled:opacity-40"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3.5 py-2 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg disabled:opacity-40"
             >
               <Undo2 className="h-4 w-4" />
               Undo
@@ -1147,7 +1148,7 @@ export function PracticeBotView({
               onClick={() =>
                 startSession(mode, selectedDrill, selectedBot, playerColor)
               }
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#525b6c] transition-colors hover:bg-[#f1ede8]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3.5 py-2 text-xs font-semibold text-ssci-muted transition-colors hover:bg-ssci-subtle-bg"
             >
               <RotateCcw className="h-4 w-4" />
               Ulangi
@@ -1160,7 +1161,7 @@ export function PracticeBotView({
                   setBotThinking(false);
                   setGameOverText("Latihan diakhiri lebih awal untuk evaluasi.");
                 }}
-                className="ml-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3.5 py-2 text-xs font-semibold text-[#a4343f] transition-colors hover:bg-[#f9e1e4]"
+                className="ml-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-ssci-rose-border bg-ssci-rose-soft px-3.5 py-2 text-xs font-semibold text-ssci-rose-ink transition-colors hover:bg-ssci-rose-soft"
               >
                 <Flag className="h-3.5 w-3.5" />
                 Selesai &amp; Review
@@ -1172,27 +1173,27 @@ export function PracticeBotView({
         {/* Right Column: Goal + Live Move Evaluation + AI Coach Pipo + 2-Col Notation */}
         <div className="space-y-4">
           {mode === "drill" && drills.length > 0 && (
-            <div className="rounded-xl border border-[#f3cfd3] bg-[#fdf2f3] p-4">
-              <p className="text-xs font-semibold text-[#a4343f]">
+            <div className="rounded-xl border border-ssci-rose-border bg-ssci-rose-soft p-4">
+              <p className="text-xs font-semibold text-ssci-rose-ink">
                 Target Drill · {selectedDrill.category}
               </p>
-              <p className="mt-1 font-display text-base font-bold text-[#161b26]">
+              <p className="mt-1 font-display text-base font-bold text-ssci-ink">
                 {selectedDrill.title}
               </p>
-              <p className="mt-1 text-sm text-[#525b6c]">
+              <p className="mt-1 text-sm text-ssci-muted">
                 {selectedDrill.goalText} {selectedDrill.description}
               </p>
             </div>
           )}
           {mode === "drill" && drills.length === 0 && (
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-4 text-sm text-[#525b6c]">
+            <div className="rounded-xl border border-ssci-border bg-white p-4 text-sm text-ssci-muted">
               Belum ada drill latihan. Tambahkan drill dari Editor Kurikum untuk memulai latihan.
             </div>
           )}
 
           {gameOverText && (
-            <div className="rounded-xl border border-[#c04954] bg-[#fdf2f3] p-5">
-              <p className="font-display text-lg font-bold text-[#161b26]">
+            <div className="rounded-xl border border-ssci-rose bg-ssci-rose-soft p-5">
+              <p className="font-display text-lg font-bold text-ssci-ink">
                 {gameOverText}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -1220,31 +1221,29 @@ export function PracticeBotView({
                         autoStart: true,
                       });
                     }}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#161b26] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#2a3245]"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-ssci-ink px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-ssci-ink-hover"
                   >
-                    <BarChart3 className="h-4 w-4 text-[#fbbf24]" />
+                    <BarChart3 className="h-4 w-4 text-[var(--illust-fbbf24)]" />
                     Analisis Partaiku Sekarang (Stockfish + Retry Blunder)
                   </button>
                 )}
-                <button
-                  type="button"
+                <Button
                   onClick={() => askAiCoach("summary")}
                   disabled={aiLoading}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#c04954] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44] disabled:opacity-60"
                 >
                   <MessageSquare className="h-4 w-4" />
                   {aiLoading
                     ? "Coach Pipo sedang menulis evaluasi..."
                     : "Ringkasan Cepat Coach Pipo"}
-                </button>
+                </Button>
               </div>
             </div>
           )}
 
           {/* AI Coach Pipo Panel */}
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e4dfd8] pb-3">
-              <span className="text-sm font-bold text-[#161b26]">
+          <div className="rounded-xl border border-ssci-border bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ssci-border pb-3">
+              <span className="text-sm font-bold text-ssci-ink">
                 Evaluasi Coach Pipo
               </span>
               <span className="notation-chip">
@@ -1256,8 +1255,8 @@ export function PracticeBotView({
               <PipoMascot mood={pipoMood} size={58} className="shrink-0" />
               <div className="flex-1">
                 {analyzingMove && (
-                  <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#525b6c]">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#c04954]" />
+                  <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-ssci-muted">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-ssci-rose" />
                     Stockfish sedang mengevaluasi langkahmu...
                   </p>
                 )}
@@ -1272,9 +1271,9 @@ export function PracticeBotView({
                       {latestAnalysis.moveSan} · {latestAnalysis.classification}
                     </span>
                     {latestAnalysis.bestMoveSan !== latestAnalysis.moveSan && (
-                      <span className="text-xs text-[#525b6c]">
+                      <span className="text-xs text-ssci-muted">
                         Terbaik:{" "}
-                        <strong className="font-mono text-[#161b26]">
+                        <strong className="font-mono text-ssci-ink">
                           {latestAnalysis.bestMoveSan}
                         </strong>
                       </span>
@@ -1283,9 +1282,9 @@ export function PracticeBotView({
                 )}
 
                 {aiReply ? (
-                  <div className="space-y-2">
+                  <div className="space-y-2" role="status">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-display text-base font-bold text-[#161b26]">
+                      <h3 className="font-display text-base font-bold text-ssci-ink">
                         {aiReply.headline}
                       </h3>
                       <button
@@ -1297,19 +1296,19 @@ export function PracticeBotView({
                             { muted: soundMuted }
                           )
                         }
-                        className="inline-flex shrink-0 items-center gap-1 rounded border border-[#d8d2c9] bg-white px-2 py-1 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8] disabled:opacity-50"
+                        className="inline-flex shrink-0 items-center gap-1 rounded border border-ssci-border-strong bg-white px-2 py-1 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg disabled:opacity-50"
                       >
                         <Volume2 className="h-3.5 w-3.5" />
                         Bacakan
                       </button>
                     </div>
-                    <p className="text-sm leading-relaxed text-[#525b6c]">
+                    <p className="text-sm leading-relaxed text-ssci-muted">
                       {aiReply.explanation}
                     </p>
-                    <p className="rounded-md border border-[#e4dfd8] bg-[#f7f5f2] px-3 py-2 text-xs font-semibold text-[#161b26]">
+                    <p className="rounded-md border border-ssci-border bg-ssci-bg px-3 py-2 text-xs font-semibold text-ssci-ink">
                       {aiReply.tip}
                     </p>
-                    <p className="text-xs text-[#667085]">
+                    <p className="text-xs text-ssci-subtle">
                       Sumber:{" "}
                       {aiReply.provider === "gemini-2.5-flash"
                         ? "Gemini 2.5 Flash + Stockfish WASM"
@@ -1318,23 +1317,21 @@ export function PracticeBotView({
                   </div>
                 ) : latestAnalysis ? (
                   <div className="space-y-3">
-                    <p className="text-sm text-[#525b6c]">
+                    <p className="text-sm text-ssci-muted">
                       {latestAnalysis.facts[0]}
                     </p>
-                    <button
-                      type="button"
+                    <Button
                       onClick={() => askAiCoach("move")}
                       disabled={aiLoading || analyzingMove}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#c04954] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44] disabled:opacity-60"
                     >
                       <MessageSquare className="h-3.5 w-3.5" />
                       {aiLoading
                         ? "Pipo sedang menjelaskan..."
                         : `Tanya Pipo: Kenapa ${latestAnalysis.moveSan} ${latestAnalysis.classification}?`}
-                    </button>
+                    </Button>
                   </div>
                 ) : (
-                  <p className="text-sm leading-relaxed text-[#525b6c]">
+                  <p className="text-sm leading-relaxed text-ssci-muted">
                     {selectedBot.greeting} Lakukan langkah pertamamu di papan — setiap langkah langsung dievaluasi Stockfish WASM dan bisa ditanyakan ke Pipo.
                   </p>
                 )}
@@ -1343,35 +1340,35 @@ export function PracticeBotView({
           </div>
 
           {/* 2-Column FIDE Move Sheet + Evaluation Chips */}
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5 space-y-4">
+          <div className="rounded-xl border border-ssci-border bg-white p-5 space-y-4">
             <div>
-              <h3 className="text-sm font-bold text-[#161b26]">
+              <h3 className="text-sm font-bold text-ssci-ink">
                 Notasi Partai (Putih &amp; Hitam · {sanMoveLog.length} ply)
               </h3>
               {movePairs.length === 0 ? (
-                <p className="mt-2 text-xs text-[#667085]">
+                <p className="mt-2 text-xs text-ssci-subtle">
                   Belum ada langkah. Mulai gerakkan buah caturmu di papan.
                 </p>
               ) : (
-                <div className="mt-2.5 max-h-40 overflow-y-auto rounded-lg border border-[#eee9e2] bg-[#faf8f5]">
+                <div className="mt-2.5 max-h-40 overflow-y-auto rounded-lg border border-ssci-border bg-ssci-canvas">
                   <table className="w-full font-mono text-xs tabular-nums">
                     <thead>
-                      <tr className="border-b border-[#e4dfd8] text-left text-[#667085]">
+                      <tr className="border-b border-ssci-border text-left text-ssci-subtle">
                         <th className="w-12 px-3 py-1.5 font-semibold">#</th>
                         <th className="px-3 py-1.5 font-semibold">Putih</th>
                         <th className="px-3 py-1.5 font-semibold">Hitam</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#eee9e2]">
+                    <tbody className="divide-y divide-ssci-border">
                       {movePairs.map((row) => (
                         <tr key={row.moveNum}>
-                          <td className="px-3 py-1 text-[#667085]">
+                          <td className="px-3 py-1 text-ssci-subtle">
                             {row.moveNum}.
                           </td>
-                          <td className="px-3 py-1 font-semibold text-[#161b26]">
+                          <td className="px-3 py-1 font-semibold text-ssci-ink">
                             {row.white}
                           </td>
-                          <td className="px-3 py-1 font-semibold text-[#161b26]">
+                          <td className="px-3 py-1 font-semibold text-ssci-ink">
                             {row.black}
                           </td>
                         </tr>
@@ -1383,8 +1380,8 @@ export function PracticeBotView({
             </div>
 
             {moveHistory.length > 0 && (
-              <div className="border-t border-[#eee9e2] pt-3">
-                <h4 className="text-xs font-bold text-[#525b6c]">
+              <div className="border-t border-ssci-border pt-3">
+                <h4 className="text-xs font-bold text-ssci-muted">
                   Ringkasan evaluasi langkahmu ({moveHistory.length})
                 </h4>
                 <div className="mt-2 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto font-mono">

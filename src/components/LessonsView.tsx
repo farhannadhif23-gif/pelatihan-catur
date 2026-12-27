@@ -13,6 +13,7 @@ import {
   Video,
 } from "lucide-react";
 import { ChessBoard } from "@/components/ChessBoard";
+import { Button } from "@/components/ui/Button";
 import { PipoMascot } from "@/components/PipoMascot";
 import {
   ALTERNATIVE_MOVE_PENDING_TEXT,
@@ -88,12 +89,12 @@ export function LessonsView({
 
   return (
     <div className="space-y-7">
-      <div className="flex flex-col gap-4 border-b border-[#e4dfd8] pb-5 md:flex-row md:items-end md:justify-between">
+      <div className="flex flex-col gap-4 border-b border-ssci-border pb-5 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#161b26] sm:text-3xl">
+          <h1 className="font-display text-2xl font-extrabold text-ssci-ink sm:text-3xl">
             Materi Interaktif SSCI
           </h1>
-          <p className="mt-1 max-w-2xl text-sm text-[#525b6c]">
+          <p className="mt-1 max-w-2xl text-sm text-ssci-muted">
             Setiap materi dilengkapi panah taktik dan latihan langkah langsung di papan catur.
           </p>
         </div>
@@ -108,11 +109,12 @@ export function LessonsView({
               <button
                 key={track}
                 type="button"
+                aria-pressed={selectedTrack === track}
                 onClick={() => setSelectedTrack(track)}
                 className={`rounded-md border px-3 py-2 text-xs font-semibold transition-colors ${
                   selectedTrack === track
-                    ? "border-[#c04954] bg-[#c04954] text-white"
-                    : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                    ? "border-ssci-rose bg-ssci-rose text-white"
+                    : "border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
                 }`}
               >
                 {TRACK_DISPLAY[track]}{" "}
@@ -123,9 +125,9 @@ export function LessonsView({
         </div>
       </div>
 
-      <div className="divide-y divide-[#e4dfd8] rounded-xl border border-[#e4dfd8] bg-white">
+      <div className="divide-y divide-ssci-border rounded-xl border border-ssci-border bg-white">
         {filtered.length === 0 ? (
-          <div className="p-8 text-center text-sm text-[#525b6c]">
+          <div className="p-8 text-center text-sm text-ssci-muted">
             Belum ada materi di level ini. Pilih filter <strong>Semua Level</strong> atau tambahkan lewat Coach LMS.
           </div>
         ) : (
@@ -140,39 +142,39 @@ export function LessonsView({
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-display text-base font-bold text-[#161b26]">
+                  <h2 className="font-display text-base font-bold text-ssci-ink">
                     {lesson.title}
                   </h2>
                   <span className="notation-chip">
                     {TRACK_DISPLAY[lesson.track] ?? lesson.track}
                   </span>
                   {lesson.source === "coach_custom" && (
-                    <span className="rounded-full border border-[#f3cfd3] bg-[#fdf2f3] px-2.5 py-0.5 text-xs font-semibold text-[#a4343f]">
+                    <span className="rounded-full border border-ssci-rose-border bg-ssci-rose-soft px-2.5 py-0.5 text-xs font-semibold text-ssci-rose-ink">
                       Materi Pelatih
                     </span>
                   )}
-                  <span className="font-mono text-xs font-semibold text-[#525b6c] tabular-nums">
+                  <span className="font-mono text-xs font-semibold text-ssci-muted tabular-nums">
                     +{lesson.xpReward} XP
                   </span>
                 </div>
 
-                <p className="mt-1 text-sm text-[#525b6c]">
+                <p className="mt-1 text-sm text-ssci-muted">
                   {lesson.description}
                 </p>
-                <p className="mt-1.5 text-xs text-[#667085] tabular-nums">
+                <p className="mt-1.5 text-xs text-ssci-subtle tabular-nums">
                   {lesson.unit} · {lesson.steps.length} langkah · ~{lesson.durationMinutes} mnt
                 </p>
               </div>
 
               <div className="flex shrink-0 items-center gap-4">
-                <div className="flex items-center gap-0.5" aria-label={`${stars} dari 3 bintang`}>
+                <div className="flex items-center gap-0.5" role="img" aria-label={`${stars} dari 3 bintang`}>
                   {[1, 2, 3].map((n) => (
                     <Star
                       key={n}
                       className={`h-4 w-4 ${
                         n <= stars
-                          ? "fill-[#d97706] text-[#d97706]"
-                          : "fill-transparent text-[#cfc8be]"
+                          ? "fill-ssci-warn text-ssci-warn"
+                          : "fill-transparent text-ssci-border-strong"
                       }`}
                     />
                   ))}
@@ -183,8 +185,8 @@ export function LessonsView({
                   onClick={() => setActiveLessonId(lesson.id)}
                   className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-4 py-2 text-xs font-semibold transition-colors ${
                     stars > 0
-                      ? "border border-[#cfc8be] bg-white text-[#161b26] hover:bg-[#f1ede8]"
-                      : "bg-[#c04954] text-white hover:bg-[#a73a44]"
+                      ? "border border-ssci-border-strong bg-white text-ssci-ink hover:bg-ssci-subtle-bg"
+                      : "bg-ssci-rose text-white hover:bg-ssci-rose-hover"
                   }`}
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
@@ -478,14 +480,14 @@ function LessonPlayer({
 
   if (finished) {
     return (
-      <div className="mx-auto max-w-xl rounded-xl border border-[#e4dfd8] bg-white p-7 text-center">
+      <div className="mx-auto max-w-xl rounded-xl border border-ssci-border bg-white p-7 text-center">
         <div className="flex justify-center">
           <PipoMascot mood="celebrate" size={96} />
         </div>
-        <h2 className="mt-4 font-display text-2xl font-extrabold text-[#161b26]">
+        <h2 className="mt-4 font-display text-2xl font-extrabold text-ssci-ink">
           Materi selesai
         </h2>
-        <p className="mt-1 text-sm text-[#525b6c]">{lesson.title}</p>
+        <p className="mt-1 text-sm text-ssci-muted">{lesson.title}</p>
 
         <div className="mt-4 flex items-center justify-center gap-1.5">
           {[1, 2, 3].map((n) => (
@@ -493,20 +495,20 @@ function LessonPlayer({
               key={n}
               className={`h-8 w-8 ${
                 n <= earnedStarsFinal
-                  ? "fill-[#d97706] text-[#d97706]"
-                  : "fill-transparent text-[#e4dfd8]"
+                  ? "fill-ssci-warn text-ssci-warn"
+                  : "fill-transparent text-ssci-border"
               }`}
             />
           ))}
         </div>
 
-        <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-3 rounded-lg border border-[#e4dfd8] bg-[#f7f5f2] px-4 py-2 text-sm font-semibold text-[#161b26] tabular-nums">
-          <span className="font-mono text-[#a4343f]">
+        <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-3 rounded-lg border border-ssci-border bg-ssci-bg px-4 py-2 text-sm font-semibold text-ssci-ink tabular-nums">
+          <span className="font-mono text-ssci-rose-ink">
             +{earnedXpDisplay} XP{alreadyCompleted ? " (ulang 25%)" : ""}
           </span>
-          <span className="text-[#cfc8be]">·</span>
+          <span className="text-ssci-border-strong">·</span>
           <span>Kesalahan: {mistakes}</span>
-          <span className="text-[#cfc8be]">·</span>
+          <span className="text-ssci-border-strong">·</span>
           <span>Petunjuk: {hintsUsed}</span>
         </div>
 
@@ -519,18 +521,14 @@ function LessonPlayer({
               setHintsUsed(0);
               setFinished(false);
             }}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-[#cfc8be] bg-white px-4 py-2 text-sm font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-ssci-border-strong bg-white px-4 py-2 text-sm font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
           >
             <RotateCcw className="h-4 w-4" />
             Ulangi Materi
           </button>
-          <button
-            type="button"
-            onClick={onExit}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-md bg-[#c04954] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#a73a44]"
-          >
+          <Button onClick={onExit}>
             Kembali ke Daftar Materi
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -542,26 +540,26 @@ function LessonPlayer({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#e4dfd8] bg-white px-4 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-ssci-border bg-white px-4 py-3.5">
         <button
           type="button"
           onClick={onExit}
-          className="inline-flex items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3 py-1.5 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+          className="inline-flex items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
         >
           <ArrowLeft className="h-4 w-4" />
           Daftar Materi
         </button>
 
         <div className="flex-1 px-2">
-          <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-[#161b26]">
+          <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-ssci-ink">
             <span>{lesson.title}</span>
-            <span className="font-mono text-[#a4343f] tabular-nums">
+            <span className="font-mono text-ssci-rose-ink tabular-nums">
               Langkah {stepIdx + 1} / {lesson.steps.length}
             </span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-[#f1ede8]">
+          <div className="h-2 overflow-hidden rounded-full bg-ssci-subtle-bg">
             <div
-              className="h-full rounded-full bg-[#c04954] transition-[width] duration-300"
+              className="h-full rounded-full bg-ssci-rose transition-[width] duration-300"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -580,7 +578,7 @@ function LessonPlayer({
             lastMove={lastMove}
             onMove={handleMove}
           />
-          <p className="mt-2.5 text-xs text-[#667085]">
+          <p className="mt-2.5 text-xs text-ssci-subtle">
             {step.type === "challenge"
               ? "Ketuk buah lalu ketuk kotak tujuan, atau geser langsung di papan."
               : "Perhatikan panah dan sorotan kotak pada papan."}
@@ -588,7 +586,7 @@ function LessonPlayer({
         </div>
 
         <div className="space-y-4">
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+          <div className="rounded-xl border border-ssci-border bg-white p-5">
             <div className="flex items-start gap-3.5">
               <PipoMascot mood={mood} size={58} className="shrink-0" />
               <div className="flex-1">
@@ -601,17 +599,17 @@ function LessonPlayer({
                       : "Penjelasan"}
                   </span>
                   {stepSolved && step.type === "challenge" && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#bfe6d2] bg-[#edf8f2] px-2.5 py-0.5 text-xs font-semibold text-[#176644]">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-ssci-success-border bg-ssci-success-soft px-2.5 py-0.5 text-xs font-semibold text-ssci-success">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Berhasil
                     </span>
                   )}
                 </div>
 
-                <h2 className="mt-2 font-display text-lg font-bold text-[#161b26]">
+                <h2 className="mt-2 font-display text-lg font-bold text-ssci-ink">
                   {step.title}
                 </h2>
-                <p role="status" className="mt-1.5 text-sm leading-relaxed text-[#525b6c]">
+                <p role="status" className="mt-1.5 text-sm leading-relaxed text-ssci-muted">
                   {altCheck.checking ? ALTERNATIVE_MOVE_PENDING_TEXT : feedback}
                 </p>
               </div>
@@ -621,14 +619,14 @@ function LessonPlayer({
               const safeSrc = normalizeSafeVideoUrl(step.videoUrl);
               if (!safeSrc) {
                 return (
-                  <p className="mt-4 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-xs font-medium text-[#b42318]">
+                  <p className="mt-4 rounded-md border border-ssci-danger-border bg-ssci-danger-soft px-3 py-2 text-xs font-medium text-ssci-danger">
                     Tautan video tidak valid atau bukan domain YouTube/Vimeo HTTPS yang diizinkan.
                   </p>
                 );
               }
               return (
-                <div className="mt-4 overflow-hidden rounded-lg border border-[#e4dfd8] bg-[#161b26]">
-                  <div className="flex items-center gap-2 border-b border-[#e4dfd8] bg-[#f7f5f2] px-3 py-2 text-xs font-semibold text-[#161b26]">
+                <div className="mt-4 overflow-hidden rounded-lg border border-ssci-border bg-ssci-ink">
+                  <div className="flex items-center gap-2 border-b border-ssci-border bg-ssci-bg px-3 py-2 text-xs font-semibold text-ssci-ink">
                     <Video className="h-3.5 w-3.5" />
                     Video Pelatih SSCI
                   </div>
@@ -646,7 +644,7 @@ function LessonPlayer({
                     <button
                       type="button"
                       onClick={() => setVideoStarted(true)}
-                      className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-[#161b26] text-sm font-semibold text-white hover:bg-[#222938]"
+                      className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-ssci-ink text-sm font-semibold text-white hover:bg-[var(--illust-222938)]"
                     >
                       <Play className="h-8 w-8" />
                       Putar video pelatih
@@ -656,12 +654,12 @@ function LessonPlayer({
               );
             })()}
 
-            <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#e4dfd8] pt-4">
+            <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-ssci-border pt-4">
               {stepIdx > 0 && (
                 <button
                   type="button"
                   onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   Sebelumnya
@@ -671,7 +669,7 @@ function LessonPlayer({
                 <button
                   type="button"
                   onClick={handlePlayDemo}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3.5 py-2 text-xs font-semibold text-[#a4343f] transition-colors hover:bg-[#f9e1e4]"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-ssci-rose-border bg-ssci-rose-soft px-3.5 py-2 text-xs font-semibold text-ssci-rose-ink transition-colors hover:bg-ssci-rose-soft"
                 >
                   {demoPlayed ? (
                     <>
@@ -691,7 +689,7 @@ function LessonPlayer({
                   <button
                     type="button"
                     onClick={handleHint}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3.5 py-2 text-xs font-semibold text-[#a4343f] transition-colors hover:bg-[#f9e1e4]"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-ssci-rose-border bg-ssci-rose-soft px-3.5 py-2 text-xs font-semibold text-ssci-rose-ink transition-colors hover:bg-ssci-rose-soft"
                   >
                     <Lightbulb className="h-4 w-4" />
                     {hintLevel === 0 ? "Petunjuk Buah" : "Tunjukkan Panah"}
@@ -706,7 +704,7 @@ function LessonPlayer({
                       setFeedback(step.instruction);
                       setMood("happy");
                     }}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#525b6c] transition-colors hover:bg-[#f1ede8]"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3.5 py-2 text-xs font-semibold text-ssci-muted transition-colors hover:bg-ssci-subtle-bg"
                   >
                     <RotateCcw className="h-4 w-4" />
                     Reset Papan
@@ -720,8 +718,8 @@ function LessonPlayer({
                 onClick={handleNextStep}
                 className={`ml-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-md px-5 py-2 text-sm font-semibold transition-colors ${
                   stepSolved
-                    ? "bg-[#c04954] text-white hover:bg-[#a73a44]"
-                    : "cursor-not-allowed bg-[#f1ede8] text-[#667085]"
+                    ? "bg-ssci-rose text-white hover:bg-ssci-rose-hover"
+                    : "cursor-not-allowed bg-ssci-subtle-bg text-ssci-subtle"
                 }`}
               >
                 {stepIdx === lesson.steps.length - 1
@@ -732,11 +730,11 @@ function LessonPlayer({
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-            <h3 className="text-sm font-bold text-[#161b26]">
+          <div className="rounded-xl border border-ssci-border bg-white p-5">
+            <h3 className="text-sm font-bold text-ssci-ink">
               Rangkaian langkah materi
             </h3>
-            <ol className="mt-2.5 divide-y divide-[#e4dfd8]">
+            <ol className="mt-2.5 divide-y divide-ssci-border">
               {lesson.steps.map((s, idx) => {
                 const canJump = idx <= maxReachedIdx;
                 return (
@@ -747,12 +745,12 @@ function LessonPlayer({
                       onClick={() => canJump && setStepIdx(idx)}
                       className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs transition-colors ${
                         idx === stepIdx
-                          ? "bg-[#fdf2f3] font-bold text-[#a4343f]"
+                          ? "bg-ssci-rose-soft font-bold text-ssci-rose-ink"
                           : idx < stepIdx
-                          ? "font-medium text-[#176644] hover:bg-[#f7f5f2]"
+                          ? "font-medium text-ssci-success hover:bg-ssci-bg"
                           : canJump
-                          ? "text-[#161b26] hover:bg-[#f7f5f2]"
-                          : "cursor-not-allowed text-[#667085]"
+                          ? "text-ssci-ink hover:bg-ssci-bg"
+                          : "cursor-not-allowed text-ssci-subtle"
                       }`}
                     >
                       <span>

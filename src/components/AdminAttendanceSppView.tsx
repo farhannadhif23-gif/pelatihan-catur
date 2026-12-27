@@ -19,6 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Button } from "@/components/ui/Button";
 import type { SessionUser } from "@/lib/auth";
 import { randomId, sanitizeCsvCell, todayWibIso } from "@/lib/security";
 import { paginateRows, pageCount, SEARCH_DEBOUNCE_MS } from "@/lib/table-page";
@@ -45,13 +46,13 @@ function sppBadgeStyle(summary?: StudentSppSummary) {
   const rem = summary?.remainingSessions ?? 0;
   if (rem < 0) {
     return {
-      cls: "border-[#fda29b] bg-[#fef3f2] text-[#b42318]",
+      cls: "border-[var(--illust-fda29b)] bg-ssci-danger-soft text-ssci-danger",
       label: `Menunggak ${Math.abs(rem)} sesi`,
     };
   }
   if (rem === 0) {
     return {
-      cls: "border-[#fecdca] bg-[#fef3f2] text-[#b42318]",
+      cls: "border-ssci-danger-border bg-ssci-danger-soft text-ssci-danger",
       label: "Habis (0 sesi)",
     };
   }
@@ -62,7 +63,7 @@ function sppBadgeStyle(summary?: StudentSppSummary) {
     };
   }
   return {
-    cls: "border-[#bfe6d2] bg-[#edf8f2] text-[#176644]",
+    cls: "border-ssci-success-border bg-ssci-success-soft text-ssci-success",
     label: `Sisa ${rem} sesi`,
   };
 }
@@ -769,12 +770,12 @@ export function AdminAttendanceSppView({
   return (
     <div className="space-y-5">
       {/* Header & Sub-Mode Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e4dfd8] bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ssci-border bg-white p-4">
         <div>
-          <h2 className="font-display text-lg font-bold text-[#161b26]">
+          <h2 className="font-display text-lg font-bold text-ssci-ink">
             Daftar Hadir Kelas Online &amp; Kuota SPP
           </h2>
-          <p className="mt-0.5 text-xs text-[#525b6c]">
+          <p className="mt-0.5 text-xs text-ssci-muted">
             <strong>Hadir</strong> &amp; <strong>Alpa</strong> otomatis memotong{" "}
             <strong>-1 SPP</strong> · <strong>Izin</strong> &amp;{" "}
             <strong>Libur</strong> tidak memotong SPP (<strong>utuh</strong>).
@@ -782,14 +783,14 @@ export function AdminAttendanceSppView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-md border border-[#cfc8be] bg-[#faf8f5] p-0.5">
+          <div className="flex rounded-md border border-ssci-border-strong bg-ssci-canvas p-0.5">
             <button
               type="button"
               onClick={() => setSubMode("daily")}
               className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
                 subMode === "daily"
-                  ? "bg-[#c04954] text-white"
-                  : "text-[#525b6c] hover:text-[#161b26]"
+                  ? "bg-ssci-rose text-white"
+                  : "text-ssci-muted hover:text-ssci-ink"
               }`}
             >
               <CalendarCheck2 className="h-3.5 w-3.5" />
@@ -800,8 +801,8 @@ export function AdminAttendanceSppView({
               onClick={() => setSubMode("owner_recap")}
               className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
                 subMode === "owner_recap"
-                  ? "bg-[#c04954] text-white"
-                  : "text-[#525b6c] hover:text-[#161b26]"
+                  ? "bg-ssci-rose text-white"
+                  : "text-ssci-muted hover:text-ssci-ink"
               }`}
             >
               <Wallet className="h-3.5 w-3.5" />
@@ -813,7 +814,7 @@ export function AdminAttendanceSppView({
             type="button"
             onClick={() => void handleExportExcel()}
             disabled={exportingExcel}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-[#176644] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#125236] disabled:opacity-50"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-ssci-success px-3 py-1.5 text-xs font-semibold text-white hover:bg-ssci-success disabled:opacity-50"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
             {exportingExcel ? "Membuat Excel..." : "Export Excel (.xlsx)"}
@@ -823,7 +824,7 @@ export function AdminAttendanceSppView({
             type="button"
             onClick={() => void fetchAllData()}
             disabled={loading}
-            className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-[#cfc8be] bg-white px-3 py-1.5 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8] disabled:opacity-50"
+            className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-ssci-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Segarkan
@@ -836,8 +837,8 @@ export function AdminAttendanceSppView({
           role={toast.type === "ok" ? "status" : "alert"}
           className={`flex items-center gap-2 rounded-lg border px-4 py-3 text-xs font-semibold ${
             toast.type === "ok"
-              ? "border-[#bfe6d2] bg-[#edf8f2] text-[#176644]"
-              : "border-[#fecdca] bg-[#fef3f2] text-[#b42318]"
+              ? "border-ssci-success-border bg-ssci-success-soft text-ssci-success"
+              : "border-ssci-danger-border bg-ssci-danger-soft text-ssci-danger"
           }`}
         >
           {toast.type === "ok" ? (
@@ -853,7 +854,7 @@ export function AdminAttendanceSppView({
       {subMode === "daily" && (
         <div className="space-y-4">
           {/* Class selector pills */}
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-4 space-y-4">
+          <div className="rounded-xl border border-ssci-border bg-white p-4 space-y-4">
             <div className="flex flex-wrap gap-1.5">
               {classes.map((cls) => {
                 const count = students.filter((s) => s.classId === cls.id).length;
@@ -865,8 +866,8 @@ export function AdminAttendanceSppView({
                     onClick={() => setSelectedClassId(cls.id)}
                     className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition-colors ${
                       selectedClassId === cls.id
-                        ? "border-[#c04954] bg-[#c04954] text-white"
-                        : "border-[#cfc8be] bg-white text-[#161b26] hover:bg-[#f1ede8]"
+                        ? "border-ssci-rose bg-ssci-rose text-white"
+                        : "border-ssci-border-strong bg-white text-ssci-ink hover:bg-ssci-subtle-bg"
                     }`}
                   >
                     <span>
@@ -876,7 +877,7 @@ export function AdminAttendanceSppView({
                       <span
                         className={`rounded px-1.5 py-0.5 text-xs font-bold ${
                           selectedClassId === cls.id
-                            ? "bg-white text-[#8c2933]"
+                            ? "bg-white text-[var(--illust-8c2933)]"
                             : "bg-emerald-50 text-emerald-800"
                         }`}
                       >
@@ -889,11 +890,11 @@ export function AdminAttendanceSppView({
             </div>
 
             {/* Session Date + Internal Instructor */}
-            <div className="grid gap-4 border-t border-[#eee9e2] pt-4 md:grid-cols-[minmax(260px,290px)_minmax(0,1fr)]">
+            <div className="grid gap-4 border-t border-ssci-border pt-4 md:grid-cols-[minmax(260px,290px)_minmax(0,1fr)]">
               <div className="min-w-0">
                 <label
                   htmlFor="att-session-date"
-                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  className="mb-1 block text-xs font-semibold text-ssci-ink"
                 >
                   Tanggal Kelas (WIB)
                 </label>
@@ -903,12 +904,12 @@ export function AdminAttendanceSppView({
                     type="date"
                     value={sessionDate}
                     onChange={(e) => setSessionDate(e.target.value)}
-                    className="min-w-0 flex-1 rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26] tabular-nums"
+                    className="min-w-0 flex-1 rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink tabular-nums"
                   />
                   <button
                     type="button"
                     onClick={() => setSessionDate(todayWibIso())}
-                    className="shrink-0 rounded-md border border-[#cfc8be] bg-[#faf8f5] px-2.5 py-2 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+                    className="shrink-0 rounded-md border border-ssci-border-strong bg-ssci-canvas px-2.5 py-2 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
                   >
                     Hari Ini
                   </button>
@@ -919,7 +920,7 @@ export function AdminAttendanceSppView({
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                   <label
                     htmlFor="att-instructor-name"
-                    className="text-xs font-semibold text-[#161b26]"
+                    className="text-xs font-semibold text-ssci-ink"
                   >
                     Pengajar Hari Ini
                   </label>
@@ -934,11 +935,11 @@ export function AdminAttendanceSppView({
                   value={instructorName}
                   onChange={(e) => setInstructorName(e.target.value)}
                   placeholder="Contoh: Coach Dimas / Admin SSCI"
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                 />
                 {instructorSuggestions.length > 0 && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                    <span className="text-xs text-[#667085]">Cepat pilih:</span>
+                    <span className="text-xs text-ssci-subtle">Cepat pilih:</span>
                     {instructorSuggestions.map((name) => (
                       <button
                         key={name}
@@ -946,8 +947,8 @@ export function AdminAttendanceSppView({
                         onClick={() => setInstructorName(name)}
                         className={`rounded px-2 py-0.5 text-xs font-semibold transition-colors ${
                           instructorName === name
-                            ? "bg-[#161b26] text-white"
-                            : "border border-[#e4dfd8] bg-[#faf8f5] text-[#525b6c] hover:bg-[#f1ede8]"
+                            ? "bg-ssci-ink text-white"
+                            : "border border-ssci-border bg-ssci-canvas text-ssci-muted hover:bg-ssci-subtle-bg"
                         }`}
                       >
                         {name}
@@ -959,12 +960,12 @@ export function AdminAttendanceSppView({
             </div>
 
             {/* 1-Click Bulk Action Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#eee9e2] pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ssci-border pt-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => markAllDraft("present")}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-[#bfe6d2] bg-[#edf8f2] px-3 py-1.5 text-xs font-bold text-[#176644] hover:bg-[#daf2e4]"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-ssci-success-border bg-ssci-success-soft px-3 py-1.5 text-xs font-bold text-ssci-success hover:bg-ssci-success-soft"
                 >
                   <UserCheck className="h-3.5 w-3.5" />
                   Tandai Semua Hadir
@@ -989,7 +990,7 @@ export function AdminAttendanceSppView({
                         onConfirm: handleDeleteSessionAttendance,
                       })
                     }
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-1.5 text-xs font-semibold text-[#b42318] hover:bg-[#fee4e2]"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-ssci-danger-border bg-ssci-danger-soft px-3 py-1.5 text-xs font-semibold text-ssci-danger hover:bg-ssci-danger-soft"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Hapus Sesi
@@ -997,11 +998,9 @@ export function AdminAttendanceSppView({
                 )}
               </div>
 
-              <button
-                type="button"
+              <Button
                 disabled={saving || classStudents.length === 0}
                 onClick={() => void saveAttendanceBatch()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-[#c04954] px-5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#a73a44] disabled:opacity-50"
               >
                 <CheckCircle2 className="h-4 w-4" />
                 {saving
@@ -1009,7 +1008,7 @@ export function AdminAttendanceSppView({
                   : savedSessionCount > 0
                   ? "Perbarui Absensi Kelas"
                   : "Simpan Absensi Kelas"}
-              </button>
+              </Button>
             </div>
 
             {showHolidayBar && (
@@ -1026,7 +1025,7 @@ export function AdminAttendanceSppView({
                   value={holidayReason}
                   onChange={(e) => setHolidayReason(e.target.value)}
                   placeholder="Contoh: Libur Hari Raya / Turnamen Nasional"
-                  className="min-w-[220px] flex-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-[#161b26]"
+                  className="min-w-[220px] flex-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-ssci-ink"
                 />
                 <button
                   type="button"
@@ -1042,24 +1041,24 @@ export function AdminAttendanceSppView({
           </div>
 
           {/* Active Class Summary Cards */}
-          <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-[#e4dfd8] bg-white sm:grid-cols-4">
-            <div className="border-b border-r border-[#e4dfd8] p-3.5 sm:border-b-0">
-              <p className="text-xs text-[#667085]">Hadir / Alpa (-1 SPP)</p>
-              <p className="mt-1 font-display text-sm font-extrabold text-[#161b26] tabular-nums">
+          <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-ssci-border bg-white sm:grid-cols-4">
+            <div className="border-b border-r border-ssci-border p-3.5 sm:border-b-0">
+              <p className="text-xs text-ssci-subtle">Hadir / Alpa (-1 SPP)</p>
+              <p className="mt-1 font-display text-sm font-extrabold text-ssci-ink tabular-nums">
                 {dailyStats.present} hadir · {dailyStats.absent} alpa
               </p>
             </div>
-            <div className="border-b border-[#e4dfd8] p-3.5 sm:border-b-0 sm:border-r">
-              <p className="text-xs text-[#667085]">Izin / Libur (Utuh)</p>
-              <p className="mt-1 font-display text-sm font-extrabold text-[#161b26] tabular-nums">
+            <div className="border-b border-ssci-border p-3.5 sm:border-b-0 sm:border-r">
+              <p className="text-xs text-ssci-subtle">Izin / Libur (Utuh)</p>
+              <p className="mt-1 font-display text-sm font-extrabold text-ssci-ink tabular-nums">
                 {dailyStats.excused} izin · {dailyStats.holiday} libur
               </p>
             </div>
-            <div className="border-r border-[#e4dfd8] p-3.5">
-              <p className="text-xs text-[#667085]">Status Sesi ({sessionDate})</p>
+            <div className="border-r border-ssci-border p-3.5">
+              <p className="text-xs text-ssci-subtle">Status Sesi ({sessionDate})</p>
               <p
                 className={`mt-1 font-display text-sm font-extrabold tabular-nums ${
-                  savedSessionCount > 0 ? "text-[#176644]" : "text-amber-700"
+                  savedSessionCount > 0 ? "text-ssci-success" : "text-amber-700"
                 }`}
               >
                 {savedSessionCount > 0
@@ -1076,22 +1075,22 @@ export function AdminAttendanceSppView({
               }
               className={`p-3.5 text-left transition-colors ${
                 dailyQuotaFilter === "low_or_empty"
-                  ? "bg-[#fdf2f3]"
-                  : "hover:bg-[#faf8f5]"
+                  ? "bg-ssci-rose-soft"
+                  : "hover:bg-ssci-canvas"
               }`}
             >
-              <p className="text-xs text-[#667085]">Perlu Top-Up (≤ 1 Sesi)</p>
-              <p className="mt-1 font-display text-sm font-extrabold text-[#b42318] tabular-nums">
+              <p className="text-xs text-ssci-subtle">Perlu Top-Up (≤ 1 Sesi)</p>
+              <p className="mt-1 font-display text-sm font-extrabold text-ssci-danger tabular-nums">
                 {dailyStats.lowOrEmpty} siswa
               </p>
             </button>
           </div>
 
           {/* Daily Toolbar: Search, SPP Filter, Bulk +4 Class Top-Up */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e4dfd8] bg-white p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ssci-border bg-white p-3.5">
             <div className="flex flex-1 flex-wrap items-center gap-2">
               <div className="relative min-w-[210px] flex-1 sm:max-w-xs">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#667085]" />
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ssci-subtle" />
                 <input
                   id="daily-spp-search"
                   type="text"
@@ -1099,7 +1098,7 @@ export function AdminAttendanceSppView({
                   value={dailySearch}
                   onChange={(e) => setDailySearch(e.target.value)}
                   placeholder="Cari nama atau username siswa..."
-                  className="w-full rounded-md border border-[#cfc8be] bg-white py-1.5 pl-8 pr-3 text-xs text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white py-1.5 pl-8 pr-3 text-xs text-ssci-ink"
                 />
               </div>
 
@@ -1109,8 +1108,8 @@ export function AdminAttendanceSppView({
                   onClick={() => setDailyQuotaFilter("all")}
                   className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     dailyQuotaFilter === "all"
-                      ? "border-[#161b26] bg-[#161b26] text-white"
-                      : "border-[#cfc8be] bg-[#faf8f5] text-[#525b6c] hover:bg-[#f1ede8]"
+                      ? "border-ssci-ink bg-ssci-ink text-white"
+                      : "border-ssci-border-strong bg-ssci-canvas text-ssci-muted hover:bg-ssci-subtle-bg"
                   }`}
                 >
                   Semua ({classStudents.length})
@@ -1121,7 +1120,7 @@ export function AdminAttendanceSppView({
                   className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     dailyQuotaFilter === "low_or_empty"
                       ? "border-amber-700 bg-amber-700 text-white"
-                      : "border-[#cfc8be] bg-[#faf8f5] text-[#525b6c] hover:bg-[#f1ede8]"
+                      : "border-ssci-border-strong bg-ssci-canvas text-ssci-muted hover:bg-ssci-subtle-bg"
                   }`}
                 >
                   Perlu Top-Up ≤ 1 ({dailyStats.lowOrEmpty})
@@ -1131,8 +1130,8 @@ export function AdminAttendanceSppView({
                   onClick={() => setDailyQuotaFilter("empty_or_arrears")}
                   className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     dailyQuotaFilter === "empty_or_arrears"
-                      ? "border-[#b42318] bg-[#b42318] text-white"
-                      : "border-[#cfc8be] bg-[#faf8f5] text-[#525b6c] hover:bg-[#f1ede8]"
+                      ? "border-ssci-danger bg-ssci-danger text-white"
+                      : "border-ssci-border-strong bg-ssci-canvas text-ssci-muted hover:bg-ssci-subtle-bg"
                   }`}
                 >
                   Habis ≤ 0 ({dailyStats.empty})
@@ -1152,7 +1151,7 @@ export function AdminAttendanceSppView({
                   onConfirm: () => handleBulkClassTopUp(4, selectedClassId),
                 })
               }
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-[#bfe6d2] bg-[#edf8f2] px-3 py-1.5 text-xs font-bold text-[#176644] hover:bg-[#daf2e4] disabled:opacity-50"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-ssci-success-border bg-ssci-success-soft px-3 py-1.5 text-xs font-bold text-ssci-success hover:bg-ssci-success-soft disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" />
               +4 SPP Semua ({classStudents.length} Siswa)
@@ -1160,13 +1159,13 @@ export function AdminAttendanceSppView({
           </div>
 
           {/* Student List: Attendance Pills + Live SPP Balance + Quick +4 Top-Up */}
-          <div className="divide-y divide-[#e4dfd8] rounded-xl border border-[#e4dfd8] bg-white">
+          <div className="divide-y divide-ssci-border rounded-xl border border-ssci-border bg-white">
             {classStudents.length === 0 ? (
-              <div className="p-8 text-center text-sm text-[#525b6c]">
+              <div className="p-8 text-center text-sm text-ssci-muted">
                 Belum ada siswa di kelas ini.
               </div>
             ) : filteredDailyStudents.length === 0 ? (
-              <div className="space-y-2 p-8 text-center text-sm text-[#525b6c]">
+              <div className="space-y-2 p-8 text-center text-sm text-ssci-muted">
                 <p>Tidak ada siswa yang cocok dengan filter/pencarian.</p>
                 <button
                   type="button"
@@ -1174,7 +1173,7 @@ export function AdminAttendanceSppView({
                     setDailySearch("");
                     setDailyQuotaFilter("all");
                   }}
-                  className="inline-flex items-center rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3 py-1.5 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+                  className="inline-flex items-center rounded-md border border-ssci-border-strong bg-ssci-canvas px-3 py-1.5 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
                 >
                   Reset Filter
                 </button>
@@ -1192,10 +1191,10 @@ export function AdminAttendanceSppView({
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs text-[#667085] tabular-nums">
+                          <span className="font-mono text-xs text-ssci-subtle tabular-nums">
                             {String(idx + 1).padStart(2, "0")}
                           </span>
-                          <p className="text-sm font-bold text-[#161b26]">
+                          <p className="text-sm font-bold text-ssci-ink">
                             {stu.name}
                           </p>
                           <span
@@ -1204,7 +1203,7 @@ export function AdminAttendanceSppView({
                             {badge.label}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-xs text-[#667085] tabular-nums">
+                        <p className="mt-0.5 text-xs text-ssci-subtle tabular-nums">
                           @{stu.username} · Dibayar: {sum?.totalPurchasedSessions ?? 0} ·
                           Terpakai: {sum?.totalDeductedSessions ?? 0} · Izin/Libur:{" "}
                           {(sum?.excusedSessions ?? 0) + (sum?.holidaySessions ?? 0)}
@@ -1217,7 +1216,7 @@ export function AdminAttendanceSppView({
                           type="button"
                           disabled={busy}
                           onClick={() => void handleTopUpSpp(stu.id, 4)}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-[#bfe6d2] bg-[#edf8f2] px-2.5 py-1 text-xs font-bold text-[#176644] hover:bg-[#daf2e4] disabled:opacity-50"
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-ssci-success-border bg-ssci-success-soft px-2.5 py-1 text-xs font-bold text-ssci-success hover:bg-ssci-success-soft disabled:opacity-50"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           +4 SPP
@@ -1230,7 +1229,7 @@ export function AdminAttendanceSppView({
                             setCustomAmountIdr("");
                             setCustomNote("Pembayaran Paket SPP");
                           }}
-                          className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1 text-xs font-semibold text-[#525b6c] hover:bg-[#f1ede8]"
+                          className="rounded-md border border-ssci-border-strong bg-white px-2.5 py-1 text-xs font-semibold text-ssci-muted hover:bg-ssci-subtle-bg"
                         >
                           {isCustomOpen ? "Tutup" : "Kustom"}
                         </button>
@@ -1238,7 +1237,7 @@ export function AdminAttendanceSppView({
                           type="button"
                           onClick={() => void handleCopyParentWa(stu.id)}
                           title="Salin info status & sisa SPP untuk Orang Tua (tanpa nama pengajar)"
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-[#cfc8be] bg-[#faf8f5] px-2.5 py-1 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-ssci-border-strong bg-ssci-canvas px-2.5 py-1 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
                         >
                           {copiedWaId === stu.id ? (
                             <>
@@ -1247,7 +1246,7 @@ export function AdminAttendanceSppView({
                             </>
                           ) : (
                             <>
-                              <Copy className="h-3.5 w-3.5 text-[#a4343f]" />
+                              <Copy className="h-3.5 w-3.5 text-ssci-rose-ink" />
                               Salin WA
                             </>
                           )}
@@ -1263,11 +1262,11 @@ export function AdminAttendanceSppView({
                           const meta = ATTENDANCE_STATUS_META[st];
                           const activeColor =
                             st === "present"
-                              ? "border-[#176644] bg-[#176644] text-white"
+                              ? "border-ssci-success bg-ssci-success text-white"
                               : st === "excused"
                               ? "border-sky-700 bg-sky-700 text-white"
                               : st === "absent"
-                              ? "border-[#b42318] bg-[#b42318] text-white"
+                              ? "border-ssci-danger bg-ssci-danger text-white"
                               : "border-slate-800 bg-slate-800 text-white";
 
                           return (
@@ -1283,7 +1282,7 @@ export function AdminAttendanceSppView({
                               className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                                 active
                                   ? activeColor
-                                  : "border-[#cfc8be] bg-[#faf8f5] text-[#525b6c] hover:bg-[#f1ede8]"
+                                  : "border-ssci-border-strong bg-ssci-canvas text-ssci-muted hover:bg-ssci-subtle-bg"
                               }`}
                             >
                               {meta.label} ({meta.sppDelta === -1 ? "-1" : "0"})
@@ -1303,15 +1302,15 @@ export function AdminAttendanceSppView({
                           }))
                         }
                         placeholder="Catatan singkat (opsional, terlihat di rapor anak)..."
-                        className="flex-1 rounded-md border border-[#e4dfd8] bg-[#faf8f5] px-3 py-1.5 text-xs text-[#161b26]"
+                        className="flex-1 rounded-md border border-ssci-border bg-ssci-canvas px-3 py-1.5 text-xs text-ssci-ink"
                       />
                     </div>
 
                     {/* Inline Custom Top-Up Form */}
                     {isCustomOpen && (
-                      <div className="space-y-2.5 rounded-lg border border-[#e4dfd8] bg-[#faf8f5] p-3">
+                      <div className="space-y-2.5 rounded-lg border border-ssci-border bg-ssci-canvas p-3">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-semibold text-[#525b6c]">
+                          <span className="text-xs font-semibold text-ssci-muted">
                             Preset paket cepat:
                           </span>
                           <button
@@ -1320,7 +1319,7 @@ export function AdminAttendanceSppView({
                               setCustomDelta("4");
                               setCustomNote("Pembayaran Paket 4 Sesi (1 Bulan)");
                             }}
-                            className="rounded border border-[#bfe6d2] bg-[#edf8f2] px-2 py-1 text-xs font-bold text-[#176644] hover:bg-[#daf2e4]"
+                            className="rounded border border-ssci-success-border bg-ssci-success-soft px-2 py-1 text-xs font-bold text-ssci-success hover:bg-ssci-success-soft"
                           >
                             +4 Sesi (1 Bln)
                           </button>
@@ -1330,7 +1329,7 @@ export function AdminAttendanceSppView({
                               setCustomDelta("8");
                               setCustomNote("Pembayaran Paket 8 Sesi (2 Bulan)");
                             }}
-                            className="rounded border border-[#bfe6d2] bg-[#edf8f2] px-2 py-1 text-xs font-bold text-[#176644] hover:bg-[#daf2e4]"
+                            className="rounded border border-ssci-success-border bg-ssci-success-soft px-2 py-1 text-xs font-bold text-ssci-success hover:bg-ssci-success-soft"
                           >
                             +8 Sesi (2 Bln)
                           </button>
@@ -1340,7 +1339,7 @@ export function AdminAttendanceSppView({
                               setCustomDelta("12");
                               setCustomNote("Pembayaran Paket 12 Sesi (3 Bulan)");
                             }}
-                            className="rounded border border-[#bfe6d2] bg-[#edf8f2] px-2 py-1 text-xs font-bold text-[#176644] hover:bg-[#daf2e4]"
+                            className="rounded border border-ssci-success-border bg-ssci-success-soft px-2 py-1 text-xs font-bold text-ssci-success hover:bg-ssci-success-soft"
                           >
                             +12 Sesi (3 Bln)
                           </button>
@@ -1350,7 +1349,7 @@ export function AdminAttendanceSppView({
                               setCustomDelta("-1");
                               setCustomNote("Koreksi manual -1 sesi SPP");
                             }}
-                            className="rounded border border-[#fecdca] bg-[#fef3f2] px-2 py-1 text-xs font-bold text-[#b42318] hover:bg-[#fee4e2]"
+                            className="rounded border border-ssci-danger-border bg-ssci-danger-soft px-2 py-1 text-xs font-bold text-ssci-danger hover:bg-ssci-danger-soft"
                           >
                             -1 Koreksi
                           </button>
@@ -1360,7 +1359,7 @@ export function AdminAttendanceSppView({
                         <div>
                           <label
                             htmlFor={`spp-delta-${stu.id}`}
-                            className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                            className="mb-1 block text-xs font-semibold text-ssci-muted"
                           >
                             Tambah/Koreksi Sesi
                           </label>
@@ -1371,13 +1370,13 @@ export function AdminAttendanceSppView({
                             max={100}
                             value={customDelta}
                             onChange={(e) => setCustomDelta(e.target.value)}
-                            className="w-24 rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs font-bold text-[#161b26] tabular-nums"
+                            className="w-24 rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs font-bold text-ssci-ink tabular-nums"
                           />
                         </div>
                         <div>
                           <label
                             htmlFor={`spp-idr-${stu.id}`}
-                            className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                            className="mb-1 block text-xs font-semibold text-ssci-muted"
                           >
                             Nominal Rp (Opsional)
                           </label>
@@ -1389,13 +1388,13 @@ export function AdminAttendanceSppView({
                             value={customAmountIdr}
                             onChange={(e) => setCustomAmountIdr(e.target.value)}
                             placeholder="Contoh: 350000"
-                            className="w-36 rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26] tabular-nums"
+                            className="w-36 rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink tabular-nums"
                           />
                         </div>
                         <div className="min-w-[180px] flex-1">
                           <label
                             htmlFor={`spp-note-${stu.id}`}
-                            className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                            className="mb-1 block text-xs font-semibold text-ssci-muted"
                           >
                             Keterangan Pembayaran
                           </label>
@@ -1404,7 +1403,7 @@ export function AdminAttendanceSppView({
                             type="text"
                             value={customNote}
                             onChange={(e) => setCustomNote(e.target.value)}
-                            className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                            className="w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                           />
                         </div>
                         <button
@@ -1418,7 +1417,7 @@ export function AdminAttendanceSppView({
                               customNote
                             )
                           }
-                          className="rounded-md bg-[#161b26] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#2a3245] disabled:opacity-50"
+                          className="rounded-md bg-ssci-ink px-3.5 py-1.5 text-xs font-bold text-white hover:bg-ssci-ink-hover disabled:opacity-50"
                         >
                           Simpan Top-Up
                         </button>
@@ -1431,7 +1430,7 @@ export function AdminAttendanceSppView({
             )}
           </div>
           {filteredDailyStudents.length > 0 && (
-            <div className="flex items-center justify-between text-xs text-[#525b6c]">
+            <div className="flex items-center justify-between text-xs text-ssci-muted">
               <span>
                 Halaman {dailyPage} / {pageCount(filteredDailyStudents.length)}
               </span>
@@ -1440,7 +1439,7 @@ export function AdminAttendanceSppView({
                   type="button"
                   disabled={dailyPage <= 1}
                   onClick={() => setDailyPage((p) => Math.max(1, p - 1))}
-                  className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                  className="rounded-md border border-ssci-border-strong px-2.5 py-1 font-semibold disabled:opacity-40"
                 >
                   Sebelumnya
                 </button>
@@ -1448,7 +1447,7 @@ export function AdminAttendanceSppView({
                   type="button"
                   disabled={dailyPage >= pageCount(filteredDailyStudents.length)}
                   onClick={() => setDailyPage((p) => p + 1)}
-                  className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                  className="rounded-md border border-ssci-border-strong px-2.5 py-1 font-semibold disabled:opacity-40"
                 >
                   Berikutnya
                 </button>
@@ -1462,59 +1461,59 @@ export function AdminAttendanceSppView({
       {subMode === "owner_recap" && (
         <div className="space-y-5">
           {/* Owner KPI Row */}
-          <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-[#e4dfd8] bg-white sm:grid-cols-4">
-            <div className="border-b border-r border-[#e4dfd8] p-4 sm:border-b-0">
-              <p className="text-xs text-[#667085]">Hadir Hari Ini (WIB)</p>
-              <p className="mt-1 font-display text-2xl font-extrabold text-[#176644] tabular-nums">
+          <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-ssci-border bg-white sm:grid-cols-4">
+            <div className="border-b border-r border-ssci-border p-4 sm:border-b-0">
+              <p className="text-xs text-ssci-subtle">Hadir Hari Ini (WIB)</p>
+              <p className="mt-1 font-display text-2xl font-extrabold text-ssci-success tabular-nums">
                 {ownerKpi.todayPresent} siswa
               </p>
             </div>
-            <div className="border-b border-[#e4dfd8] p-4 sm:border-b-0 sm:border-r">
-              <p className="text-xs text-[#667085]">Total Sisa Kuota Aktif</p>
-              <p className="mt-1 font-display text-2xl font-extrabold text-[#161b26] tabular-nums">
+            <div className="border-b border-ssci-border p-4 sm:border-b-0 sm:border-r">
+              <p className="text-xs text-ssci-subtle">Total Sisa Kuota Aktif</p>
+              <p className="mt-1 font-display text-2xl font-extrabold text-ssci-ink tabular-nums">
                 {ownerKpi.totalRemaining} sesi
               </p>
             </div>
-            <div className="border-r border-[#e4dfd8] p-4">
-              <p className="text-xs text-[#667085]">Sisa 1 Sesi (Hampir Habis)</p>
+            <div className="border-r border-ssci-border p-4">
+              <p className="text-xs text-ssci-subtle">Sisa 1 Sesi (Hampir Habis)</p>
               <p className="mt-1 font-display text-2xl font-extrabold text-amber-700 tabular-nums">
                 {ownerKpi.lowCount} siswa
               </p>
             </div>
             <div className="p-4">
-              <p className="text-xs text-[#667085]">SPP Habis / Menunggak</p>
-              <p className="mt-1 font-display text-2xl font-extrabold text-[#b42318] tabular-nums">
+              <p className="text-xs text-ssci-subtle">SPP Habis / Menunggak</p>
+              <p className="mt-1 font-display text-2xl font-extrabold text-ssci-danger tabular-nums">
                 {ownerKpi.emptyCount} siswa
               </p>
             </div>
           </div>
 
           {/* Filter Bar */}
-          <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-[#e4dfd8] bg-white p-4">
+          <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-ssci-border bg-white p-4">
             <div className="flex flex-wrap items-end gap-3">
               <div>
                 <label
                   htmlFor="recap-student-search"
-                  className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                  className="mb-1 block text-xs font-semibold text-ssci-muted"
                 >
                   Cari Siswa
                 </label>
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#667085]" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ssci-subtle" />
                   <input
                     id="recap-student-search"
                     type="text"
                     value={recapSearch}
                     onChange={(e) => setRecapSearch(e.target.value)}
                     placeholder="Nama / username..."
-                    className="w-44 rounded-md border border-[#cfc8be] bg-white py-1.5 pl-8 pr-2.5 text-xs text-[#161b26]"
+                    className="w-44 rounded-md border border-ssci-border-strong bg-white py-1.5 pl-8 pr-2.5 text-xs text-ssci-ink"
                   />
                 </div>
               </div>
               <div>
                 <label
                   htmlFor="recap-from-date"
-                  className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                  className="mb-1 block text-xs font-semibold text-ssci-muted"
                 >
                   Dari Tanggal
                 </label>
@@ -1523,13 +1522,13 @@ export function AdminAttendanceSppView({
                   type="date"
                   value={fromDate}
                   onChange={(e) => setFromDate(e.target.value)}
-                  className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                  className="rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                 />
               </div>
               <div>
                 <label
                   htmlFor="recap-to-date"
-                  className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                  className="mb-1 block text-xs font-semibold text-ssci-muted"
                 >
                   Sampai Tanggal
                 </label>
@@ -1538,13 +1537,13 @@ export function AdminAttendanceSppView({
                   type="date"
                   value={toDate}
                   onChange={(e) => setToDate(e.target.value)}
-                  className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                  className="rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                 />
               </div>
               <div>
                 <label
                   htmlFor="recap-class-filter"
-                  className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                  className="mb-1 block text-xs font-semibold text-ssci-muted"
                 >
                   Filter Kelas
                 </label>
@@ -1552,7 +1551,7 @@ export function AdminAttendanceSppView({
                   id="recap-class-filter"
                   value={recapClassFilter}
                   onChange={(e) => setRecapClassFilter(e.target.value)}
-                  className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                  className="rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                 >
                   <option value="all">Semua Kelas</option>
                   {classes.map((c) => (
@@ -1565,7 +1564,7 @@ export function AdminAttendanceSppView({
               <div>
                 <label
                   htmlFor="recap-quota-filter"
-                  className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                  className="mb-1 block text-xs font-semibold text-ssci-muted"
                 >
                   Filter Kuota SPP
                 </label>
@@ -1573,7 +1572,7 @@ export function AdminAttendanceSppView({
                   id="recap-quota-filter"
                   value={quotaFilter}
                   onChange={(e) => setQuotaFilter(e.target.value as QuotaFilter)}
-                  className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26]"
+                  className="rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink"
                 >
                   <option value="all">Semua Siswa ({students.length})</option>
                   <option value="low_or_empty">Perlu Perpanjangan (Sisa ≤ 1)</option>
@@ -1595,7 +1594,7 @@ export function AdminAttendanceSppView({
                       onConfirm: () => handleBulkClassTopUp(4, recapClassFilter),
                     })
                   }
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-[#bfe6d2] bg-[#edf8f2] px-3 py-1.5 text-xs font-bold text-[#176644] hover:bg-[#daf2e4]"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-ssci-success-border bg-ssci-success-soft px-3 py-1.5 text-xs font-bold text-ssci-success hover:bg-ssci-success-soft"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   +4 Sesi Semua Siswa Kelas Ini
@@ -1605,7 +1604,7 @@ export function AdminAttendanceSppView({
                 type="button"
                 onClick={() => void handleExportExcel()}
                 disabled={exportingExcel}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-[#176644] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#125236] disabled:opacity-50"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-ssci-success px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-ssci-success disabled:opacity-50"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 {exportingExcel ? "Membuat Excel..." : "Export Excel (.xlsx)"}
@@ -1613,7 +1612,7 @@ export function AdminAttendanceSppView({
               <button
                 type="button"
                 onClick={exportAttendanceAndSppCsv}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3.5 py-1.5 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
               >
                 <Download className="h-3.5 w-3.5" />
                 Export CSV
@@ -1622,13 +1621,13 @@ export function AdminAttendanceSppView({
           </div>
 
           {/* Owner-Only Instructor Teaching Recap */}
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+          <div className="rounded-xl border border-ssci-border bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-display text-base font-bold text-[#161b26]">
+                <h3 className="font-display text-base font-bold text-ssci-ink">
                   Rekap Pengajar Hari Itu (Khusus Admin &amp; Owner)
                 </h3>
-                <p className="text-xs text-[#667085]">
+                <p className="text-xs text-ssci-subtle">
                   Catatan ini hanya tampil di Panel Admin &amp; Owner (otomatis tersembunyi dari Orang Tua &amp; Siswa).
                 </p>
               </div>
@@ -1639,33 +1638,33 @@ export function AdminAttendanceSppView({
             </div>
 
             {instructorSummaries.length === 0 ? (
-              <p className="mt-3 text-xs text-[#667085]">
+              <p className="mt-3 text-xs text-ssci-subtle">
                 Belum ada sesi kelas yang tercatat pada rentang tanggal ini.
               </p>
             ) : (
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[#cfc8be] text-[#667085]">
+                    <tr className="border-b border-ssci-border-strong text-ssci-subtle">
                       <th className="py-2 pr-3 font-semibold">Nama Pengajar</th>
                       <th className="py-2 pr-3 font-semibold">Sesi Mengajar Aktif</th>
                       <th className="py-2 pr-3 font-semibold">Sesi Diliburkan</th>
                       <th className="py-2 font-semibold">Tanggal Tercatat</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#e4dfd8]">
+                  <tbody className="divide-y divide-ssci-border">
                     {instructorSummaries.map((inst) => (
                       <tr key={inst.instructorName}>
-                        <td className="py-2.5 pr-3 font-bold text-[#161b26]">
+                        <td className="py-2.5 pr-3 font-bold text-ssci-ink">
                           {inst.instructorName}
                         </td>
-                        <td className="py-2.5 pr-3 font-mono font-bold text-[#176644] tabular-nums">
+                        <td className="py-2.5 pr-3 font-mono font-bold text-ssci-success tabular-nums">
                           {inst.activeSessions} sesi
                         </td>
-                        <td className="py-2.5 pr-3 font-mono text-[#667085] tabular-nums">
+                        <td className="py-2.5 pr-3 font-mono text-ssci-subtle tabular-nums">
                           {inst.holidaySessions} sesi
                         </td>
-                        <td className="py-2.5 text-[#525b6c] tabular-nums">
+                        <td className="py-2.5 text-ssci-muted tabular-nums">
                           {inst.dates.slice(0, 6).join(", ")}
                         </td>
                       </tr>
@@ -1677,9 +1676,9 @@ export function AdminAttendanceSppView({
           </div>
 
           {/* All Students SPP Quota Table */}
-          <div className="overflow-x-auto rounded-xl border border-[#e4dfd8] bg-white">
+          <div className="overflow-x-auto rounded-xl border border-ssci-border bg-white">
             <table className="w-full border-collapse text-left text-xs">
-              <thead className="border-b border-[#cfc8be] bg-[#f7f5f2] text-[#525b6c]">
+              <thead className="border-b border-ssci-border-strong bg-ssci-bg text-ssci-muted">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Siswa</th>
                   <th className="px-3 py-3 font-semibold">Kelas</th>
@@ -1691,29 +1690,29 @@ export function AdminAttendanceSppView({
                   <th className="px-4 py-3 text-right font-semibold">Aksi Cepat</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#e4dfd8]">
+              <tbody className="divide-y divide-ssci-border">
                 {pagedRecapStudents.map((stu) => {
                   const cls = classes.find((c) => c.id === stu.classId);
                   const sum = summaries[stu.id];
                   const badge = sppBadgeStyle(sum);
                   return (
-                    <tr key={stu.id} className="hover:bg-[#faf8f5]">
-                      <td className="px-4 py-3 font-bold text-[#161b26]">
+                    <tr key={stu.id} className="hover:bg-ssci-canvas">
+                      <td className="px-4 py-3 font-bold text-ssci-ink">
                         {stu.name}
                       </td>
-                      <td className="px-3 py-3 text-[#525b6c]">
+                      <td className="px-3 py-3 text-ssci-muted">
                         {cls?.name ?? stu.classId}
                       </td>
                       <td className="px-3 py-3 font-mono tabular-nums">
                         {sum?.totalPurchasedSessions ?? 0}
                       </td>
-                      <td className="px-3 py-3 font-mono text-[#176644] tabular-nums">
+                      <td className="px-3 py-3 font-mono text-ssci-success tabular-nums">
                         {sum?.usedPresentSessions ?? 0}
                       </td>
-                      <td className="px-3 py-3 font-mono text-[#b42318] tabular-nums">
+                      <td className="px-3 py-3 font-mono text-ssci-danger tabular-nums">
                         {sum?.usedAbsentSessions ?? 0}
                       </td>
-                      <td className="px-3 py-3 font-mono text-[#525b6c] tabular-nums">
+                      <td className="px-3 py-3 font-mono text-ssci-muted tabular-nums">
                         {(sum?.excusedSessions ?? 0) + (sum?.holidaySessions ?? 0)}
                       </td>
                       <td className="px-3 py-3">
@@ -1728,7 +1727,7 @@ export function AdminAttendanceSppView({
                           type="button"
                           disabled={busyStudentId === stu.id}
                           onClick={() => void handleTopUpSpp(stu.id, 4)}
-                          className="inline-flex items-center gap-1 rounded border border-[#bfe6d2] bg-[#edf8f2] px-2.5 py-1 font-bold text-[#176644] hover:bg-[#daf2e4] disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded border border-ssci-success-border bg-ssci-success-soft px-2.5 py-1 font-bold text-ssci-success hover:bg-ssci-success-soft disabled:opacity-50"
                         >
                           +4 SPP
                         </button>
@@ -1740,7 +1739,7 @@ export function AdminAttendanceSppView({
             </table>
           </div>
           {filteredRecapStudents.length > 0 && (
-            <div className="flex items-center justify-between text-xs text-[#525b6c]">
+            <div className="flex items-center justify-between text-xs text-ssci-muted">
               <span>
                 Halaman {recapPage} / {pageCount(filteredRecapStudents.length)}
               </span>
@@ -1749,7 +1748,7 @@ export function AdminAttendanceSppView({
                   type="button"
                   disabled={recapPage <= 1}
                   onClick={() => setRecapPage((p) => Math.max(1, p - 1))}
-                  className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                  className="rounded-md border border-ssci-border-strong px-2.5 py-1 font-semibold disabled:opacity-40"
                 >
                   Sebelumnya
                 </button>
@@ -1757,7 +1756,7 @@ export function AdminAttendanceSppView({
                   type="button"
                   disabled={recapPage >= pageCount(filteredRecapStudents.length)}
                   onClick={() => setRecapPage((p) => p + 1)}
-                  className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                  className="rounded-md border border-ssci-border-strong px-2.5 py-1 font-semibold disabled:opacity-40"
                 >
                   Berikutnya
                 </button>
@@ -1766,16 +1765,16 @@ export function AdminAttendanceSppView({
           )}
 
           {/* Recent Top-Up Ledger History (with Undo) */}
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-            <h3 className="font-display text-base font-bold text-[#161b26]">
+          <div className="rounded-xl border border-ssci-border bg-white p-5">
+            <h3 className="font-display text-base font-bold text-ssci-ink">
               Riwayat Transaksi Top-Up SPP Terbaru ({ledger.length})
             </h3>
             {ledger.length === 0 ? (
-              <p className="mt-2 text-xs text-[#667085]">
+              <p className="mt-2 text-xs text-ssci-subtle">
                 Belum ada riwayat top-up kuota SPP tercatat.
               </p>
             ) : (
-              <div className="mt-3 divide-y divide-[#e4dfd8]">
+              <div className="mt-3 divide-y divide-ssci-border">
                 {ledger.slice(0, 20).map((entry) => {
                   const stu = students.find((s) => s.id === entry.studentId);
                   return (
@@ -1784,21 +1783,21 @@ export function AdminAttendanceSppView({
                       className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
                     >
                       <div>
-                        <p className="font-bold text-[#161b26]">
+                        <p className="font-bold text-ssci-ink">
                           {stu?.name ?? entry.studentId} ·{" "}
-                          <span className="font-mono text-[#176644]">
+                          <span className="font-mono text-ssci-success">
                             {entry.deltaSessions > 0
                               ? `+${entry.deltaSessions}`
                               : entry.deltaSessions}{" "}
                             sesi
                           </span>
                           {entry.amountIdr ? (
-                            <span className="ml-1.5 font-mono text-[#525b6c]">
+                            <span className="ml-1.5 font-mono text-ssci-muted">
                               (Rp {entry.amountIdr.toLocaleString("id-ID")})
                             </span>
                           ) : null}
                         </p>
-                        <p className="text-[#667085] tabular-nums">
+                        <p className="text-ssci-subtle tabular-nums">
                           {entry.paymentDate} · {entry.note || "Top-up SPP"} · Oleh{" "}
                           {entry.recordedBy ?? "Admin"}
                         </p>
@@ -1814,7 +1813,7 @@ export function AdminAttendanceSppView({
                             onConfirm: () => handleDeleteLedgerEntry(entry),
                           })
                         }
-                        className="inline-flex items-center gap-1 rounded border border-[#fecdca] bg-[#fef3f2] px-2.5 py-1 font-semibold text-[#b42318] hover:bg-[#fee4e2]"
+                        className="inline-flex items-center gap-1 rounded border border-ssci-danger-border bg-ssci-danger-soft px-2.5 py-1 font-semibold text-ssci-danger hover:bg-ssci-danger-soft"
                       >
                         <Trash2 className="h-3 w-3" />
                         Batalkan

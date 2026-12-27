@@ -6,6 +6,7 @@ import { CheckCircle2, X } from "lucide-react";
 import { ChessBoard } from "@/components/ChessBoard";
 import { PipoMascot } from "@/components/PipoMascot";
 import { ModalSurface } from "@/components/ModalSurface";
+import { Button } from "@/components/ui/Button";
 import { playChessSound } from "@/lib/sounds";
 import type { BoardTheme } from "@/types/ssci";
 
@@ -127,17 +128,17 @@ export function PlacementQuizModal({
   return (
     <ModalSurface labelledBy={titleId} onDismiss={onDismiss} className="max-w-lg">
       <div className="p-5">
-        <div className="flex items-start justify-between gap-3 border-b border-[#e4dfd8] pb-3">
+        <div className="flex items-start justify-between gap-3 border-b border-ssci-border pb-3">
           <div className="flex items-center gap-2.5">
             <PipoMascot mood={done ? "celebrate" : "happy"} size={44} />
             <div>
               <h2
                 id={titleId}
-                className="font-display text-lg font-extrabold text-[#161b26]"
+                className="font-display text-lg font-extrabold text-ssci-ink"
               >
                 Kuis Kalibrasi Level Awal
               </h2>
-              <p className="text-xs text-[#667085]">
+              <p className="text-xs text-ssci-subtle">
                 {done
                   ? "Kalibrasi selesai!"
                   : `Soal ${step + 1} dari ${PLACEMENT_QUESTIONS.length} · ${q.label}`}
@@ -149,7 +150,7 @@ export function PlacementQuizModal({
             onClick={onSkip}
             aria-label="Lewati kuis kalibrasi"
             data-initial-focus
-            className="rounded-md p-1.5 text-[#667085] hover:bg-[#f1ede8] hover:text-[#161b26]"
+            className="rounded-md p-1.5 text-ssci-subtle hover:bg-ssci-subtle-bg hover:text-ssci-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -159,29 +160,25 @@ export function PlacementQuizModal({
           <div className="py-6 text-center space-y-4">
             <CheckCircle2 className="mx-auto h-11 w-11 text-emerald-600" />
             <div>
-              <p className="text-sm font-semibold text-[#525b6c]">
+              <p className="text-sm font-semibold text-ssci-muted">
                 Kamu menjawab benar {correctCount} dari{" "}
                 {PLACEMENT_QUESTIONS.length} posisi!
               </p>
-              <p className="mt-1 font-display text-3xl font-extrabold text-[#a4343f] tabular-nums">
+              <p className="mt-1 font-display text-3xl font-extrabold text-ssci-rose-ink tabular-nums">
                 Estimasi Rating: {scoreRating}
               </p>
-              <p className="mt-1 text-xs text-[#667085]">
+              <p className="mt-1 text-xs text-ssci-subtle">
                 Mode Adaptif di menu Latihan Taktik akan langsung menyesuaikan
                 soal dengan rating ini.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onComplete(scoreRating)}
-              className="inline-flex min-h-[42px] items-center justify-center rounded-md bg-[#c04954] px-6 py-2 text-sm font-bold text-white hover:bg-[#a73a44]"
-            >
+            <Button onClick={() => onComplete(scoreRating)}>
               Simpan Rating &amp; Mulai Belajar
-            </button>
+            </Button>
           </div>
         ) : (
           <div className="mt-4 space-y-3">
-            <p className="rounded-lg bg-[#faf8f5] px-3 py-2 text-sm font-semibold text-[#161b26]">
+            <p className="rounded-lg bg-ssci-canvas px-3 py-2 text-sm font-semibold text-ssci-ink">
               {q.prompt}
             </p>
             <div className="mx-auto max-w-[360px]">
@@ -196,7 +193,7 @@ export function PlacementQuizModal({
               />
             </div>
             {note && (
-              <p className="text-center text-xs font-bold text-[#a4343f]">
+              <p className="text-center text-xs font-bold text-ssci-rose-ink">
                 {note}
               </p>
             )}
@@ -204,7 +201,7 @@ export function PlacementQuizModal({
               <button
                 type="button"
                 onClick={onSkip}
-                className="text-xs font-semibold text-[#667085] hover:text-[#161b26]"
+                className="text-xs font-semibold text-ssci-subtle hover:text-ssci-ink"
               >
                 Lewati dulu
               </button>
@@ -212,7 +209,7 @@ export function PlacementQuizModal({
                 type="button"
                 disabled={Boolean(note)}
                 onClick={() => advance(false)}
-                className="rounded-md border border-[#cfc8be] bg-white px-3 py-1.5 text-xs font-semibold text-[#525b6c] hover:bg-[#f1ede8] disabled:opacity-50"
+                className="rounded-md border border-ssci-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-ssci-muted hover:bg-ssci-subtle-bg disabled:opacity-50"
               >
                 Tidak tahu / Lewati soal
               </button>

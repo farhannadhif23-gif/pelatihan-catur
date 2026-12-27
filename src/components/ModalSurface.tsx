@@ -31,7 +31,7 @@ export function ModalSurface({ children, className, labelledBy, describedBy, lab
       aria-label={label}
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
-      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-[#e4dfd8] bg-white p-0 text-[#161b26] shadow-xl backdrop:bg-[#161b26]/55 ${className}`}
+      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-ssci-border bg-white p-0 text-ssci-ink shadow-xl backdrop:bg-ssci-ink/55 ${className}`}
       onCancel={(event) => {
         event.preventDefault();
         onDismiss();

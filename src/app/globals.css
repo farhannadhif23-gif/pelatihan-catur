@@ -1,5 +1,82 @@
 @import "tailwindcss";
 
+:root {
+  --illust-059669: #059669;
+  --illust-0891b2: #0891b2;
+  --illust-0f172a: #0f172a;
+  --illust-14b8a6: #14b8a6;
+  --illust-15803d: #15803d;
+  --illust-161b26: #161b26;
+  --illust-18181b: #18181b;
+  --illust-1d2938: #1d2938;
+  --illust-1d4ed8: #1d4ed8;
+  --illust-1e1b18: #1e1b18;
+  --illust-1e2430: #1e2430;
+  --illust-1e293b: #1e293b;
+  --illust-222938: #222938;
+  --illust-2563eb: #2563eb;
+  --illust-263322: #263322;
+  --illust-281812: #281812;
+  --illust-291d18: #291d18;
+  --illust-2b2420: #2b2420;
+  --illust-2b3344: #2b3344;
+  --illust-334155: #334155;
+  --illust-374151: #374151;
+  --illust-3b2314: #3b2314;
+  --illust-3b5672: #3b5672;
+  --illust-3f2c20: #3f2c20;
+  --illust-446334: #446334;
+  --illust-5c7fa3: #5c7fa3;
+  --illust-658f4d: #658f4d;
+  --illust-6d28d9: #6d28d9;
+  --illust-6e4e37: #6e4e37;
+  --illust-78512a: #78512a;
+  --illust-8c2933: #8c2933;
+  --illust-912018: #912018;
+  --illust-94a3b8: #94a3b8;
+  --illust-9a3412: #9a3412;
+  --illust-9c7252: #9c7252;
+  --illust-a63d47: #a63d47;
+  --illust-b45309: #b45309;
+  --illust-b91c1c: #b91c1c;
+  --illust-be185d: #be185d;
+  --illust-c04954: #c04954;
+  --illust-cbd5e1: #cbd5e1;
+  --illust-d4cfc7: #d4cfc7;
+  --illust-d8d2c9: #d8d2c9;
+  --illust-d97706: #d97706;
+  --illust-dc2626: #dc2626;
+  --illust-dc6b74: #dc6b74;
+  --illust-e11d48: #e11d48;
+  --illust-e2e8f0: #e2e8f0;
+  --illust-e4dfd8: #e4dfd8;
+  --illust-e6edf5: #e6edf5;
+  --illust-e9e4dc: #e9e4dc;
+  --illust-ea580c: #ea580c;
+  --illust-eab308: #eab308;
+  --illust-ebe5dd: #ebe5dd;
+  --illust-ecfdf3: #ecfdf3;
+  --illust-eeeed2: #eeeed2;
+  --illust-efeae3: #efeae3;
+  --illust-f0e4d2: #f0e4d2;
+  --illust-f1f5f9: #f1f5f9;
+  --illust-f2eee7: #f2eee7;
+  --illust-f3c6a0: #f3c6a0;
+  --illust-f4efe8: #f4efe8;
+  --illust-f4f6e8: #f4f6e8;
+  --illust-f59e0b: #f59e0b;
+  --illust-f5f2ed: #f5f2ed;
+  --illust-f7f4f0: #f7f4f0;
+  --illust-f8efe3: #f8efe3;
+  --illust-fbbf24: #fbbf24;
+  --illust-fda29b: #fda29b;
+  --illust-fde047: #fde047;
+  --illust-fde2c8: #fde2c8;
+  --illust-ffd966: #ffd966;
+  --illust-fff1f2: #fff1f2;
+  --illust-ffffff: #ffffff;
+}
+
 @theme inline {
   --font-display: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
@@ -23,6 +100,18 @@
   --color-ssci-rose-ink: #a4343f;
   --color-ssci-rose-soft: #fdf2f3;
   --color-ssci-rose-border: #f3cfd3;
+
+  --color-ssci-canvas: #faf8f5;
+  --color-ssci-ink-hover: #2a3245;
+  --color-ssci-success: #176644;
+  --color-ssci-success-soft: #edf8f2;
+  --color-ssci-success-border: #bfe6d2;
+  --color-ssci-danger: #b42318;
+  --color-ssci-danger-soft: #fef3f2;
+  --color-ssci-danger-border: #fecdca;
+  --color-ssci-warn: #b45309;
+  --color-ssci-warn-soft: #fff6e8;
+  --color-ssci-warn-border: #f0e4d2;
 }
 
 html {
@@ -46,6 +135,17 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-ssci-rose);
   outline-offset: 2px;
+}
+
+@media (max-width: 430px) {
+  button:not([data-chess-square]):not([data-compact]),
+  a[href],
+  select,
+  input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  summary {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 
 /* Heading pendek: baris seimbang; paragraf: hindari kata yatim di baris akhir */

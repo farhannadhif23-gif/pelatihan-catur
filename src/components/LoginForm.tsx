@@ -4,6 +4,8 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowLeft, Eye, EyeOff, KeyRound } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Logo } from "@/components/ui/Logo";
 import { portalDestination } from "@/lib/portal-destination";
 
 const SHOW_DEMO_PANEL =
@@ -64,21 +66,16 @@ export function LoginForm({ next }: { next?: string }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f5f2] text-[#161b26]">
-      <header className="border-b border-[#e4dfd8] bg-white">
+    <div className="min-h-screen bg-ssci-bg text-ssci-ink">
+      <header className="border-b border-ssci-border bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <Link href="/" className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/ssci-logo.png"
-              alt="Logo Sekolah Satya Catur Indonesia"
-              className="h-11 w-11 object-contain"
-            />
+            <Logo size={44} />
             <div>
-              <p className="font-display text-lg font-extrabold leading-tight text-[#161b26]">
+              <p className="font-display text-lg font-extrabold leading-tight text-ssci-ink">
                 SSCI Learn
               </p>
-              <p className="text-[13px] text-[#525b6c]">
+              <p className="text-[13px] text-ssci-muted">
                 Sekolah Satya Catur Indonesia
               </p>
             </div>
@@ -86,7 +83,7 @@ export function LoginForm({ next }: { next?: string }) {
 
           <Link
             href="/"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 text-sm font-semibold text-[#161b26] transition-colors duration-200 hover:bg-[#f1ede8]"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3.5 text-sm font-semibold text-ssci-ink transition-colors duration-200 hover:bg-ssci-subtle-bg"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Halaman Awal
@@ -96,8 +93,8 @@ export function LoginForm({ next }: { next?: string }) {
 
       <div aria-hidden="true" className="checker-band" />
       <main className="mx-auto flex min-h-[calc(100vh-140px)] max-w-md items-center px-4 py-10">
-        <div className="w-full rounded-xl border border-[#e4dfd8] bg-white p-7 shadow-[0_18px_40px_-24px_rgba(22,27,38,0.35)]">
-          <h1 className="font-display text-2xl font-extrabold text-[#161b26]">
+        <div className="w-full rounded-xl border border-ssci-border bg-white p-7 shadow-[0_18px_40px_-24px_rgba(22,27,38,0.35)]">
+          <h1 className="font-display text-2xl font-extrabold text-ssci-ink">
             Masuk ke SSCI Learn
           </h1>
 
@@ -105,7 +102,7 @@ export function LoginForm({ next }: { next?: string }) {
             <div>
               <label
                 htmlFor="username"
-                className="mb-1.5 block text-sm font-semibold text-[#161b26]"
+                className="mb-1.5 block text-sm font-semibold text-ssci-ink"
               >
                 Akun / Email SSCI
               </label>
@@ -118,14 +115,14 @@ export function LoginForm({ next }: { next?: string }) {
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="nama@contoh.com"
                 required
-                className="min-h-11 w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2.5 text-base text-[#161b26] transition-colors duration-200 placeholder:text-[#667085] focus:border-[#c04954]"
+                className="min-h-11 w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2.5 text-base text-ssci-ink transition-colors duration-200 placeholder:text-ssci-subtle focus:border-ssci-rose"
               />
             </div>
 
             <div>
               <label
                 htmlFor="password"
-                className="mb-1.5 block text-sm font-semibold text-[#161b26]"
+                className="mb-1.5 block text-sm font-semibold text-ssci-ink"
               >
                 Password
               </label>
@@ -138,12 +135,12 @@ export function LoginForm({ next }: { next?: string }) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="min-h-11 w-full rounded-md border border-[#cfc8be] bg-white py-2.5 pl-3 pr-11 text-base text-[#161b26] transition-colors duration-200 focus:border-[#c04954]"
+                  className="min-h-11 w-full rounded-md border border-ssci-border-strong bg-white py-2.5 pl-3 pr-11 text-base text-ssci-ink transition-colors duration-200 focus:border-ssci-rose"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                  className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
                   aria-label={
                     showPassword ? "Sembunyikan password" : "Tampilkan password"
                   }
@@ -159,14 +156,14 @@ export function LoginForm({ next }: { next?: string }) {
 
             <label
               htmlFor="login-remember-me"
-              className="flex cursor-pointer items-center gap-2 text-[13px] font-medium text-[#525b6c]"
+              className="flex cursor-pointer items-center gap-2 text-[13px] font-medium text-ssci-muted"
             >
               <input
                 id="login-remember-me"
                 type="checkbox"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="h-4 w-4 rounded accent-[#c04954]"
+                className="h-4 w-4 rounded accent-ssci-rose"
               />
               Simpan sesi login selama 30 hari
             </label>
@@ -174,24 +171,20 @@ export function LoginForm({ next }: { next?: string }) {
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3.5 py-2.5 text-sm font-medium text-[#b42318]"
+                className="flex items-start gap-2 rounded-md border border-ssci-danger-border bg-ssci-danger-soft px-3.5 py-2.5 text-sm font-medium text-ssci-danger"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex min-h-11 w-full items-center justify-center rounded-md bg-[#c04954] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#a73a44] disabled:opacity-60"
-            >
+            <Button type="submit" disabled={loading} className="w-full">
               {loading ? "Memverifikasi..." : "Masuk"}
-            </button>
+            </Button>
           </form>
 
-          <div className="mt-6 border-t border-[#e4dfd8] pt-4">
-            <p className="text-[13px] leading-relaxed text-[#525b6c]">
+          <div className="mt-6 border-t border-ssci-border pt-4">
+            <p className="text-[13px] leading-relaxed text-ssci-muted">
               Lupa password atau belum memiliki akun? Hubungi Admin Sekolah SSCI
               untuk pembuatan akun atau reset sandi.
             </p>
@@ -202,7 +195,7 @@ export function LoginForm({ next }: { next?: string }) {
                   type="button"
                   onClick={() => setShowDemoHelp((v) => !v)}
                   aria-expanded={showDemoHelp}
-                  className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#a4343f] underline-offset-4 transition-colors duration-200 hover:underline"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ssci-rose-ink underline-offset-4 transition-colors duration-200 hover:underline"
                 >
                   <KeyRound className="h-3.5 w-3.5" />
                   {showDemoHelp
@@ -211,7 +204,7 @@ export function LoginForm({ next }: { next?: string }) {
                 </button>
 
                 {showDemoHelp && (
-                  <div className="mt-2.5 divide-y divide-[#e4dfd8] rounded-md border border-[#e4dfd8]">
+                  <div className="mt-2.5 divide-y divide-ssci-border rounded-md border border-ssci-border">
                     {DEMO_USERNAMES.map((acc) => (
                       <button
                         key={acc.username}
@@ -220,13 +213,13 @@ export function LoginForm({ next }: { next?: string }) {
                           setUsername(acc.username);
                           setError(null);
                         }}
-                        className="flex w-full items-center justify-between px-3 py-2.5 text-left transition-colors duration-200 hover:bg-[#f7f5f2]"
+                        className="flex w-full items-center justify-between px-3 py-2.5 text-left transition-colors duration-200 hover:bg-ssci-bg"
                       >
                         <div>
-                          <p className="text-[13px] font-semibold text-[#161b26]">
+                          <p className="text-[13px] font-semibold text-ssci-ink">
                             {acc.label}
                           </p>
-                          <p className="text-[13px] text-[#525b6c]">
+                          <p className="text-[13px] text-ssci-muted">
                             @{acc.username}
                           </p>
                         </div>

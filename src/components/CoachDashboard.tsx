@@ -21,12 +21,14 @@ import {
 import dynamic from "next/dynamic";
 import { ChessBoard } from "@/components/ChessBoard";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Button } from "@/components/ui/Button";
 import {
   addDaysToIsoDate,
   normalizeSafeVideoUrl,
   sanitizeCsvCell,
   todayWibIso,
 } from "@/lib/security";
+import { formatTanggalId } from "@/lib/format-tanggal";
 import { useSsci } from "@/lib/store";
 import {
   getSsciTitle,
@@ -43,7 +45,7 @@ const AdminPuzzleBuilder = dynamic(
     })),
   {
     loading: () => (
-      <div className="rounded-xl border border-[#e4dfd8] bg-white p-6 text-sm text-[#525b6c]">
+      <div className="rounded-xl border border-ssci-border bg-white p-6 text-sm text-ssci-muted">
         Memuat editor Puzzle Builder...
       </div>
     ),
@@ -391,11 +393,11 @@ export function CoachDashboard({
 
   if (classes.length === 0) {
     return (
-      <div className="rounded-xl border border-[#e4dfd8] bg-white p-8 text-center">
-        <h1 className="font-display text-2xl font-extrabold text-[#161b26]">
+      <div className="rounded-xl border border-ssci-border bg-white p-8 text-center">
+        <h1 className="font-display text-2xl font-extrabold text-ssci-ink">
           Belum ada kelas
         </h1>
-        <p className="mt-2 text-sm text-[#525b6c]">
+        <p className="mt-2 text-sm text-ssci-muted">
           Tambahkan kelas dan siswa terlebih dahulu di panel Admin untuk memakai
           LMS Coach.
         </p>
@@ -405,12 +407,12 @@ export function CoachDashboard({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 border-b border-[#e4dfd8] pb-5 md:flex-row md:items-end md:justify-between">
+      <div className="flex flex-col gap-4 border-b border-ssci-border pb-5 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#161b26] sm:text-3xl">
+          <h1 className="font-display text-2xl font-extrabold text-ssci-ink sm:text-3xl">
             LMS Kelas &amp; Editor Kurikulum SSCI
           </h1>
-          <p className="mt-1 text-sm text-[#525b6c]">
+          <p className="mt-1 text-sm text-ssci-muted">
             Pantau perkembangan siswa, deteksi kelemahan taktik, kirim PR mingguan, dan kelola kurikulum SSCI.
           </p>
         </div>
@@ -422,8 +424,8 @@ export function CoachDashboard({
             aria-pressed={tab === "monitor"}
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
               tab === "monitor"
-                ? "border-[#c04954] bg-[#c04954] text-white"
-                : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                ? "border-ssci-rose bg-ssci-rose text-white"
+                : "border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
             }`}
           >
             <Users className="h-4 w-4" />
@@ -435,8 +437,8 @@ export function CoachDashboard({
             aria-pressed={tab === "assignments"}
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
               tab === "assignments"
-                ? "border-[#c04954] bg-[#c04954] text-white"
-                : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                ? "border-ssci-rose bg-ssci-rose text-white"
+                : "border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
             }`}
           >
             <ClipboardList className="h-4 w-4" />
@@ -448,8 +450,8 @@ export function CoachDashboard({
             aria-pressed={tab === "editor"}
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md border px-3.5 py-2 text-xs font-semibold transition-colors ${
               tab === "editor"
-                ? "border-[#c04954] bg-[#c04954] text-white"
-                : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                ? "border-ssci-rose bg-ssci-rose text-white"
+                : "border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
             }`}
           >
             <BookPlus className="h-4 w-4" />
@@ -461,7 +463,7 @@ export function CoachDashboard({
       {/* Class Selector */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-xs font-semibold text-[#667085]">
+          <span className="mr-1 text-xs font-semibold text-ssci-subtle">
             Kelas:
           </span>
           {classes.map((cls) => (
@@ -471,8 +473,8 @@ export function CoachDashboard({
               onClick={() => setSelectedClassId(cls.id)}
               className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 selectedClassId === cls.id
-                  ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
-                  : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                  ? "border-ssci-rose bg-ssci-rose-soft text-ssci-rose-ink"
+                  : "border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
               }`}
             >
               {cls.name} ({students.filter((s) => s.classId === cls.id).length})
@@ -483,7 +485,7 @@ export function CoachDashboard({
           <button
             type="button"
             onClick={exportClassCsv}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3.5 py-1.5 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
           >
             <Download className="h-3.5 w-3.5" />
             Export Laporan CSV
@@ -495,9 +497,9 @@ export function CoachDashboard({
       {tab === "monitor" && (
         <div className="grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]">
           <div className="space-y-4">
-            <div className="overflow-x-auto rounded-xl border border-[#e4dfd8] bg-white">
+            <div className="overflow-x-auto rounded-xl border border-ssci-border bg-white">
               <table className="w-full border-collapse text-left text-sm">
-                <thead className="border-b border-[#cfc8be] bg-[#f7f5f2] text-xs font-semibold text-[#525b6c]">
+                <thead className="border-b border-ssci-border-strong bg-ssci-bg text-xs font-semibold text-ssci-muted">
                   <tr>
                     <th className="px-4 py-3">Nama Siswa</th>
                     <th className="px-3 py-3">XP Mingguan</th>
@@ -506,14 +508,14 @@ export function CoachDashboard({
                     <th className="px-3 py-3">Aktivitas</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#e4dfd8]">
+                <tbody className="divide-y divide-ssci-border">
                   {classStudents.map((stu) => {
                     const selected = inspectedStudent?.id === stu.id;
                     return (
                       <tr
                         key={stu.id}
                         className={
-                          selected ? "bg-[#fdf2f3]" : "hover:bg-[#f7f5f2]"
+                          selected ? "bg-ssci-rose-soft" : "hover:bg-ssci-bg"
                         }
                       >
                         <td className="px-4 py-3">
@@ -521,24 +523,24 @@ export function CoachDashboard({
                             type="button"
                             onClick={() => setSelectedStudentId(stu.id)}
                             aria-pressed={selected}
-                            className="text-left font-bold text-[#161b26] hover:text-[#a4343f] hover:underline"
+                            className="text-left font-bold text-ssci-ink hover:text-ssci-rose-ink hover:underline"
                           >
                             {stu.name}
                           </button>
-                          <p className="text-xs text-[#667085]">
+                          <p className="text-xs text-ssci-subtle">
                             @{stu.username} · {stu.age} thn · {getSsciTitle(stu.xp).name}
                           </p>
                         </td>
-                        <td className="px-3 py-3 font-mono text-xs font-bold text-[#a4343f] tabular-nums">
+                        <td className="px-3 py-3 font-mono text-xs font-bold text-ssci-rose-ink tabular-nums">
                           {stu.weeklyXp} XP
                         </td>
-                        <td className="px-3 py-3 font-mono text-xs text-[#161b26] tabular-nums">
+                        <td className="px-3 py-3 font-mono text-xs text-ssci-ink tabular-nums">
                           {stu.streak} hr
                         </td>
-                        <td className="px-3 py-3 font-mono text-xs font-bold text-[#161b26] tabular-nums">
+                        <td className="px-3 py-3 font-mono text-xs font-bold text-ssci-ink tabular-nums">
                           {stu.puzzleRating}
                         </td>
-                        <td className="px-3 py-3 text-xs text-[#525b6c]">
+                        <td className="px-3 py-3 text-xs text-ssci-muted">
                           {stu.lastActive}
                         </td>
                       </tr>
@@ -607,16 +609,16 @@ export function CoachDashboard({
                   setNewStuBusy(false);
                 }
               }}
-              className="space-y-3 rounded-xl border border-[#e4dfd8] bg-white p-5"
+              className="space-y-3 rounded-xl border border-ssci-border bg-white p-5"
             >
-              <h2 className="text-sm font-bold text-[#161b26]">
+              <h2 className="text-sm font-bold text-ssci-ink">
                 Tambah akun login siswa baru
               </h2>
               <div className="grid gap-3 sm:grid-cols-[1fr_88px_140px_auto] sm:items-end">
                 <div>
                   <label
                     htmlFor="coach-new-stu-name"
-                    className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                    className="mb-1 block text-xs font-semibold text-ssci-muted"
                   >
                     Nama lengkap siswa
                   </label>
@@ -626,13 +628,13 @@ export function CoachDashboard({
                     value={newStuName}
                     onChange={(e) => setNewStuName(e.target.value)}
                     placeholder="Contoh: Dafa Ramadhan"
-                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                    className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="coach-new-stu-age"
-                    className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                    className="mb-1 block text-xs font-semibold text-ssci-muted"
                   >
                     Usia
                   </label>
@@ -643,13 +645,13 @@ export function CoachDashboard({
                     max={18}
                     value={newStuAge}
                     onChange={(e) => setNewStuAge(e.target.value)}
-                    className="w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-2 text-sm text-[#161b26] tabular-nums"
+                    className="w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-2 text-sm text-ssci-ink tabular-nums"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="coach-new-stu-pass"
-                    className="mb-1 block text-xs font-semibold text-[#525b6c]"
+                    className="mb-1 block text-xs font-semibold text-ssci-muted"
                   >
                     Password awal
                   </label>
@@ -663,20 +665,20 @@ export function CoachDashboard({
                       required
                       minLength={6}
                       aria-describedby="coach-new-stu-pass-hint"
-                      className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 pr-24 text-sm text-[#161b26]"
+                      className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 pr-24 text-sm text-ssci-ink"
                     />
                     <button
                       type="button"
                       onClick={() => setShowNewStuPassword((v) => !v)}
                       aria-pressed={showNewStuPassword}
-                      className="absolute inset-y-0 right-0 rounded-md px-3 text-xs font-semibold text-[#c04954] hover:text-[#a73a44]"
+                      className="absolute inset-y-0 right-0 rounded-md px-3 text-xs font-semibold text-ssci-rose hover:text-ssci-rose-hover"
                     >
                       {showNewStuPassword ? "Sembunyikan" : "Tampilkan"}
                     </button>
                   </div>
                   <p
                     id="coach-new-stu-pass-hint"
-                    className="mt-1 text-xs text-[#667085]"
+                    className="mt-1 text-xs text-ssci-subtle"
                   >
                     Minimal 6 karakter. Bagikan secara pribadi kepada siswa.
                   </p>
@@ -684,14 +686,21 @@ export function CoachDashboard({
                 <button
                   type="submit"
                   disabled={newStuBusy}
-                  className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-md bg-[#c04954] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-md bg-ssci-rose px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-ssci-rose-hover disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   {newStuBusy ? "Menyimpan…" : "Daftarkan"}
                 </button>
               </div>
               {newStuFeedback && (
-                <p className="rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3 py-2 text-xs font-semibold text-[#a4343f]">
+                <p
+                  role={newStuFeedback.startsWith("Gagal") ? "alert" : "status"}
+                  className={`rounded-md border px-3 py-2 text-xs font-semibold ${
+                    newStuFeedback.startsWith("Gagal")
+                      ? "border-ssci-danger-border bg-ssci-danger-soft text-ssci-danger"
+                      : "border-ssci-success-border bg-ssci-success-soft text-ssci-success"
+                  }`}
+                >
                   {newStuFeedback}
                 </p>
               )}
@@ -699,13 +708,13 @@ export function CoachDashboard({
           </div>
 
           {inspectedStudent && (
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+            <div className="rounded-xl border border-ssci-border bg-white p-5">
               <div className="flex items-baseline justify-between gap-2">
                 <div>
-                  <h2 className="font-display text-lg font-bold text-[#161b26]">
+                  <h2 className="font-display text-lg font-bold text-ssci-ink">
                     {inspectedStudent.name}
                   </h2>
-                  <p className="mt-0.5 text-xs text-[#667085]">
+                  <p className="mt-0.5 text-xs text-ssci-subtle">
                     Kelemahan tema taktik untuk bahan kelas berikutnya.
                   </p>
                 </div>
@@ -719,7 +728,7 @@ export function CoachDashboard({
                   type="button"
                   disabled={reportBusy}
                   onClick={() => handleCopyParentReport(inspectedStudent.id)}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8] disabled:opacity-50"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-ssci-border-strong bg-ssci-canvas px-3 py-2 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg disabled:opacity-50"
                 >
                   {reportCopiedFor === inspectedStudent.id ? (
                     <>
@@ -728,52 +737,52 @@ export function CoachDashboard({
                     </>
                   ) : (
                     <>
-                      <Share2 className="h-3.5 w-3.5 text-[#a4343f]" />
+                      <Share2 className="h-3.5 w-3.5 text-ssci-rose-ink" />
                       Salin Link Rapor Orang Tua
                     </>
                   )}
                 </button>
                 {reportError && (
-                  <p role="alert" className="mt-2 text-xs font-semibold text-[#b42318]">
+                  <p role="alert" className="mt-2 text-xs font-semibold text-ssci-danger">
                     {reportError}
                   </p>
                 )}
                 {reportManualUrl && (
-                  <p className="mt-2 break-all rounded-md border border-[#e4dfd8] bg-white p-2 text-xs text-[#525b6c]">
+                  <p className="mt-2 break-all rounded-md border border-ssci-border bg-white p-2 text-xs text-ssci-muted">
                     Salin manual tautan berikut: {reportManualUrl}
                   </p>
                 )}
               </div>
 
-              <div className="mt-4 divide-y divide-[#e4dfd8]">
+              <div className="mt-4 divide-y divide-ssci-border">
                 {weaknessRows.map((row) => {
                   const isWeak = row.acc !== null && row.acc < 60;
                   return (
                     <div key={row.theme} className="py-3 first:pt-1 last:pb-0">
-                      <div className="flex items-center justify-between text-xs font-semibold text-[#161b26]">
+                      <div className="flex items-center justify-between text-xs font-semibold text-ssci-ink">
                         <span className="inline-flex items-center gap-1.5">
                           {isWeak && (
-                            <AlertTriangle className="h-3.5 w-3.5 text-[#a4343f]" />
+                            <AlertTriangle className="h-3.5 w-3.5 text-ssci-rose-ink" />
                           )}
                           {PUZZLE_THEME_LABELS[row.theme].id}
                         </span>
                         <span
                           className={`font-mono tabular-nums ${
-                            isWeak ? "text-[#a4343f]" : "text-[#176644]"
+                            isWeak ? "text-ssci-rose-ink" : "text-ssci-success"
                           }`}
                         >
                           {row.acc !== null ? `${row.acc}%` : "Belum dicoba"}
                         </span>
                       </div>
-                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#f1ede8]">
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ssci-subtle-bg">
                         <div
                           className={`h-full rounded-full ${
-                            isWeak ? "bg-[#c04954]" : "bg-[#176644]"
+                            isWeak ? "bg-ssci-rose" : "bg-ssci-success"
                           }`}
                           style={{ width: `${row.acc ?? 0}%` }}
                         />
                       </div>
-                      <p className="mt-1 text-xs text-[#667085] tabular-nums">
+                      <p className="mt-1 text-xs text-ssci-subtle tabular-nums">
                         {row.solved} benar dari {row.attempts} percobaan
                       </p>
                     </div>
@@ -787,16 +796,16 @@ export function CoachDashboard({
                   (r) => r.studentId === inspectedStudent.id
                 );
                 return (
-                  <div className="mt-5 border-t border-[#e4dfd8] pt-4">
+                  <div className="mt-5 border-t border-ssci-border pt-4">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-[#161b26]">
+                      <p className="text-xs font-bold text-ssci-ink">
                         Radar Pembelajaran Pintar (Real-Time)
                       </p>
                       <button
                         type="button"
                         onClick={loadRadar}
                         disabled={loadingRadar}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#525b6c] hover:text-[#161b26]"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-ssci-muted hover:text-ssci-ink"
                       >
                         <RefreshCw
                           className={`h-3 w-3 ${loadingRadar ? "animate-spin" : ""}`}
@@ -804,34 +813,34 @@ export function CoachDashboard({
                         Segarkan
                       </button>
                     </div>
-                    <p role="status" className="mt-2 text-xs text-[#525b6c]">
+                    <p role="status" className="mt-2 text-xs text-ssci-muted">
                       {loadingRadar ? "Memuat radar…" : radarError ? "Radar belum tersedia. Pilih Segarkan untuk mencoba lagi." : !radar ? "Belum ada data radar untuk siswa ini." : null}
                     </p>
                     <div className="mt-2.5 grid grid-cols-3 gap-2 text-center">
-                      <div className="rounded-lg bg-[#faf8f5] p-2.5">
-                        <p className="inline-flex items-center gap-1 text-xs font-semibold text-[#667085]">
-                          <BarChart3 className="h-3 w-3 text-[#c04954]" />
+                      <div className="rounded-lg bg-ssci-canvas p-2.5">
+                        <p className="inline-flex items-center gap-1 text-xs font-semibold text-ssci-subtle">
+                          <BarChart3 className="h-3 w-3 text-ssci-rose" />
                           Partai
                         </p>
-                        <p className="mt-0.5 font-mono text-sm font-extrabold text-[#161b26] tabular-nums">
+                        <p className="mt-0.5 font-mono text-sm font-extrabold text-ssci-ink tabular-nums">
                           {radar?.avgGameAccuracy !== null &&
                           radar?.avgGameAccuracy !== undefined
                             ? `${radar.avgGameAccuracy}%`
                             : "—"}
                         </p>
-                        <p className="text-xs text-[#667085] tabular-nums">
+                        <p className="text-xs text-ssci-subtle tabular-nums">
                           {radar?.gamesAnalyzed ?? 0} game · {radar?.retriesSolved ?? 0} fix
                         </p>
                       </div>
-                      <div className="rounded-lg bg-[#fdf2f3] p-2.5">
-                        <p className="inline-flex items-center gap-1 text-xs font-semibold text-[#a4343f]">
+                      <div className="rounded-lg bg-ssci-rose-soft p-2.5">
+                        <p className="inline-flex items-center gap-1 text-xs font-semibold text-ssci-rose-ink">
                           <Brain className="h-3 w-3" />
                           SRS Due
                         </p>
-                        <p className="mt-0.5 font-mono text-sm font-extrabold text-[#c04954] tabular-nums">
+                        <p className="mt-0.5 font-mono text-sm font-extrabold text-ssci-rose tabular-nums">
                           {radar?.srsDueCount ?? 0}
                         </p>
-                        <p className="text-xs text-[#667085] tabular-nums">
+                        <p className="text-xs text-ssci-subtle tabular-nums">
                           {radar?.srsMasteredCount ?? 0}/{radar?.srsTotalCount ?? 0}
                         </p>
                       </div>
@@ -865,16 +874,16 @@ export function CoachDashboard({
         <div className="grid items-start gap-6 lg:grid-cols-[1.15fr_1fr]">
           <form
             onSubmit={handlePublishAssignment}
-            className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-5"
+            className="space-y-4 rounded-xl border border-ssci-border bg-white p-5"
           >
-            <h2 className="font-display text-lg font-bold text-[#161b26]">
+            <h2 className="font-display text-lg font-bold text-ssci-ink">
               Buat PR / Tugas Mingguan
             </h2>
 
             <div>
               <label
                 htmlFor="asg-title"
-                className="mb-1 block text-xs font-semibold text-[#161b26]"
+                className="mb-1 block text-xs font-semibold text-ssci-ink"
               >
                 Judul PR / Tugas
               </label>
@@ -883,7 +892,7 @@ export function CoachDashboard({
                 type="text"
                 value={asgTitle}
                 onChange={(e) => setAsgTitle(e.target.value)}
-                className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                 required
               />
             </div>
@@ -892,7 +901,7 @@ export function CoachDashboard({
               <div>
                 <label
                   htmlFor="asg-due"
-                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  className="mb-1 block text-xs font-semibold text-ssci-ink"
                 >
                   Batas Waktu (Deadline)
                 </label>
@@ -901,13 +910,13 @@ export function CoachDashboard({
                   type="date"
                   value={asgDueDate}
                   onChange={(e) => setAsgDueDate(e.target.value)}
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                 />
               </div>
               <div>
                 <label
                   htmlFor="asg-count"
-                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  className="mb-1 block text-xs font-semibold text-ssci-ink"
                 >
                   Target Jumlah Puzzle
                 </label>
@@ -918,7 +927,7 @@ export function CoachDashboard({
                   max={20}
                   value={asgPuzzleCount}
                   onChange={(e) => setAsgPuzzleCount(Number(e.target.value))}
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26] tabular-nums"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink tabular-nums"
                 />
               </div>
             </div>
@@ -926,7 +935,7 @@ export function CoachDashboard({
             <div>
               <label
                 htmlFor="asg-lesson"
-                className="mb-1 block text-xs font-semibold text-[#161b26]"
+                className="mb-1 block text-xs font-semibold text-ssci-ink"
               >
                 Materi Interaktif Wajib
               </label>
@@ -934,7 +943,7 @@ export function CoachDashboard({
                 id="asg-lesson"
                 value={asgLessonId}
                 onChange={(e) => setAsgLessonId(e.target.value)}
-                className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
               >
                 <option value="">(Tanpa Materi)</option>
                 {lessons.map((l) => (
@@ -949,7 +958,7 @@ export function CoachDashboard({
               <div>
                 <label
                   htmlFor="asg-theme"
-                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  className="mb-1 block text-xs font-semibold text-ssci-ink"
                 >
                   Tema Puzzle Taktik
                 </label>
@@ -957,7 +966,7 @@ export function CoachDashboard({
                   id="asg-theme"
                   value={asgTheme}
                   onChange={(e) => setAsgTheme(e.target.value as PuzzleTheme)}
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                 >
                   {(Object.keys(PUZZLE_THEME_LABELS) as PuzzleTheme[]).map((t) => (
                     <option key={t} value={t}>
@@ -969,7 +978,7 @@ export function CoachDashboard({
               <div>
                 <label
                   htmlFor="asg-drill"
-                  className="mb-1 block text-xs font-semibold text-[#161b26]"
+                  className="mb-1 block text-xs font-semibold text-ssci-ink"
                 >
                   Drill vs Bot (Opsional)
                 </label>
@@ -977,7 +986,7 @@ export function CoachDashboard({
                   id="asg-drill"
                   value={asgDrillId}
                   onChange={(e) => setAsgDrillId(e.target.value)}
-                  className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                  className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                 >
                   <option value="">(Tanpa Drill)</option>
                   {drills.map((d) => (
@@ -990,14 +999,14 @@ export function CoachDashboard({
             </div>
 
             {/* PRD v3: PR Pintar (Smart Assignment Targets) */}
-            <div className="rounded-lg border border-[#eee9e2] bg-[#faf8f5] p-3.5">
-              <p className="text-xs font-bold text-[#161b26]">
-                Target PR Pintar v3 (Opsional — isi 0 jika tidak wajib)
+            <div className="rounded-lg border border-ssci-border bg-ssci-canvas p-3.5">
+              <p className="text-xs font-bold text-ssci-ink">
+                Target PR Pintar (Opsional — isi 0 jika tidak wajib)
               </p>
               <div className="mt-2.5 grid gap-3 sm:grid-cols-3">
                 <label
                   htmlFor="asg-srs-count"
-                  className="block text-xs font-semibold text-[#525b6c]"
+                  className="block text-xs font-semibold text-ssci-muted"
                 >
                   Kartu Bank Ulang (SRS)
                   <input
@@ -1007,12 +1016,12 @@ export function CoachDashboard({
                     max={20}
                     value={asgSrsCount}
                     onChange={(e) => setAsgSrsCount(Number(e.target.value))}
-                    className="mt-1 w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26] tabular-nums"
+                    className="mt-1 w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink tabular-nums"
                   />
                 </label>
                 <label
                   htmlFor="asg-retry-target"
-                  className="block text-xs font-semibold text-[#525b6c]"
+                  className="block text-xs font-semibold text-ssci-muted"
                 >
                   Perbaikan Blunder (Retry)
                   <input
@@ -1022,12 +1031,12 @@ export function CoachDashboard({
                     max={10}
                     value={asgRetryTarget}
                     onChange={(e) => setAsgRetryTarget(Number(e.target.value))}
-                    className="mt-1 w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26] tabular-nums"
+                    className="mt-1 w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink tabular-nums"
                   />
                 </label>
                 <label
                   htmlFor="asg-vision-min"
-                  className="block text-xs font-semibold text-[#525b6c]"
+                  className="block text-xs font-semibold text-ssci-muted"
                 >
                   Skor Min. Visi Papan
                   <input
@@ -1037,32 +1046,32 @@ export function CoachDashboard({
                     max={60}
                     value={asgVisionMin}
                     onChange={(e) => setAsgVisionMin(Number(e.target.value))}
-                    className="mt-1 w-full rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs text-[#161b26] tabular-nums"
+                    className="mt-1 w-full rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs text-ssci-ink tabular-nums"
                   />
                 </label>
               </div>
             </div>
 
             {asgToast && (
-              <div className="flex items-center gap-2 rounded-md border border-[#bfe6d2] bg-[#edf8f2] px-3.5 py-2.5 text-xs font-semibold text-[#176644]">
+              <div
+                role="status"
+                className="flex items-center gap-2 rounded-md border border-ssci-success-border bg-ssci-success-soft px-3.5 py-2.5 text-xs font-semibold text-ssci-success"
+              >
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 {asgToast}
               </div>
             )}
 
-            <button
-              type="submit"
-              className="flex min-h-[42px] w-full items-center justify-center rounded-md bg-[#c04954] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#a73a44]"
-            >
+            <Button type="submit" className="w-full">
               Kirim PR ke Kelas Sekarang
-            </button>
+            </Button>
           </form>
 
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-            <h2 className="font-display text-lg font-bold text-[#161b26]">
+          <div className="rounded-xl border border-ssci-border bg-white p-5">
+            <h2 className="font-display text-lg font-bold text-ssci-ink">
               Daftar PR aktif di kelas ini
             </h2>
-            <div className="mt-3 divide-y divide-[#e4dfd8]">
+            <div className="mt-3 divide-y divide-ssci-border">
               {assignments
                 .filter((a) => a.classId === selectedClassId)
                 .map((asg) => {
@@ -1072,7 +1081,7 @@ export function CoachDashboard({
                   return (
                     <div key={asg.id} className="py-3.5 first:pt-1 last:pb-0">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-bold text-[#161b26]">
+                        <p className="text-sm font-bold text-ssci-ink">
                           {asg.title}
                         </p>
                         <div className="flex shrink-0 items-center gap-1.5">
@@ -1089,14 +1098,14 @@ export function CoachDashboard({
                             }
                             aria-label={`Hapus PR ${asg.title}`}
                             title="Hapus PR"
-                            className="rounded-md p-1.5 text-[#b42318] hover:bg-[#fef3f2]"
+                            className="rounded-md p-1.5 text-ssci-danger hover:bg-ssci-danger-soft"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </div>
-                      <p className="mt-1 text-xs text-[#667085] tabular-nums">
-                        Tenggat: {asg.dueDate} · Bonus +{asg.xpBonus} XP
+                      <p className="mt-1 text-xs text-ssci-subtle tabular-nums">
+                        Tenggat: {formatTanggalId(asg.dueDate)} · Bonus +{asg.xpBonus} XP
                       </p>
                     </div>
                   );
@@ -1109,18 +1118,18 @@ export function CoachDashboard({
       {/* TAB 3: CURRICULUM EDITOR */}
       {tab === "editor" && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e4dfd8] bg-white px-4 py-3">
-            <p className="text-sm font-bold text-[#161b26]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ssci-border bg-white px-4 py-3">
+            <p className="text-sm font-bold text-ssci-ink">
               Mode Editor Kurikulum
             </p>
-            <div className="flex rounded-md border border-[#cfc8be] bg-[#f7f5f2] p-0.5">
+            <div className="flex rounded-md border border-ssci-border-strong bg-ssci-bg p-0.5">
               <button
                 type="button"
                 onClick={() => setEditorKind("lesson")}
                 className={`rounded px-3 py-1.5 text-xs font-semibold ${
                   editorKind === "lesson"
-                    ? "bg-[#c04954] text-white"
-                    : "text-[#525b6c]"
+                    ? "bg-ssci-rose text-white"
+                    : "text-ssci-muted"
                 }`}
               >
                 Materi Interaktif Baru
@@ -1130,8 +1139,8 @@ export function CoachDashboard({
                 onClick={() => setEditorKind("puzzle")}
                 className={`rounded px-3 py-1.5 text-xs font-semibold ${
                   editorKind === "puzzle"
-                    ? "bg-[#c04954] text-white"
-                    : "text-[#525b6c]"
+                    ? "bg-ssci-rose text-white"
+                    : "text-ssci-muted"
                 }`}
               >
                 Visual Puzzle Builder (Verifikasi 2 Lapis)
@@ -1151,9 +1160,9 @@ export function CoachDashboard({
                   onMove={handleEditorBoardMove}
                   sizeClass="w-full max-w-[460px]"
                 />
-                <div className="rounded-xl border border-[#e4dfd8] bg-white p-4 text-xs">
+                <div className="rounded-xl border border-ssci-border bg-white p-4 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-[#161b26]">
+                    <span className="font-bold text-ssci-ink">
                       Langkah solusi terekam ({edRecordedMoves.length})
                     </span>
                     <button
@@ -1162,12 +1171,12 @@ export function CoachDashboard({
                         setEdBoardFen(edFenInput);
                         setEdRecordedMoves([]);
                       }}
-                      className="font-semibold text-[#a4343f] hover:underline"
+                      className="font-semibold text-ssci-rose-ink hover:underline"
                     >
                       Reset Rekaman
                     </button>
                   </div>
-                  <p className="mt-1.5 font-mono text-xs font-semibold text-[#161b26]">
+                  <p className="mt-1.5 font-mono text-xs font-semibold text-ssci-ink">
                     {edRecordedMoves.length > 0
                       ? edRecordedMoves.join(" → ")
                       : "Gerakkan buah di papan untuk merekam langkah kunci."}
@@ -1177,9 +1186,9 @@ export function CoachDashboard({
 
               <form
                 onSubmit={handlePublishCurriculum}
-                className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-5"
+                className="space-y-4 rounded-xl border border-ssci-border bg-white p-5"
               >
-                <h2 className="font-display text-lg font-bold text-[#161b26]">
+                <h2 className="font-display text-lg font-bold text-ssci-ink">
                   Buat Materi Interaktif Baru (FEN / PGN)
                 </h2>
 
@@ -1187,7 +1196,7 @@ export function CoachDashboard({
                   <div>
                     <label
                       htmlFor="ed-title"
-                      className="mb-1 block text-xs font-semibold text-[#161b26]"
+                      className="mb-1 block text-xs font-semibold text-ssci-ink"
                     >
                       Judul Materi
                     </label>
@@ -1196,13 +1205,13 @@ export function CoachDashboard({
                       type="text"
                       value={edTitle}
                       onChange={(e) => setEdTitle(e.target.value)}
-                      className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                      className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="ed-track"
-                      className="mb-1 block text-xs font-semibold text-[#161b26]"
+                      className="mb-1 block text-xs font-semibold text-ssci-ink"
                     >
                       Level Kurikulum
                     </label>
@@ -1217,7 +1226,7 @@ export function CoachDashboard({
                             | "Taktik Dasar"
                         )
                       }
-                      className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                      className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                     >
                       <option value="Pra-Pemula">
                         00 Pra-Pemula (Dasar Papan)
@@ -1233,7 +1242,7 @@ export function CoachDashboard({
                 <div>
                   <label
                     htmlFor="ed-fen"
-                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                    className="mb-1 block text-xs font-semibold text-ssci-ink"
                   >
                     Posisi Awal (FEN)
                   </label>
@@ -1242,14 +1251,14 @@ export function CoachDashboard({
                     type="text"
                     value={edFenInput}
                     onChange={(e) => handleLoadFen(e.target.value)}
-                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 font-mono text-xs text-[#161b26]"
+                    className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 font-mono text-xs text-ssci-ink"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="ed-pgn"
-                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                    className="mb-1 block text-xs font-semibold text-ssci-ink"
                   >
                     Import cepat dari PGN (mendukung header [FEN])
                   </label>
@@ -1260,12 +1269,12 @@ export function CoachDashboard({
                       value={edPgnInput}
                       onChange={(e) => setEdPgnInput(e.target.value)}
                       placeholder="1. e4 e5 2. Nf3 Nc6 3. Bc4"
-                      className="flex-1 rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                      className="flex-1 rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                     />
                     <button
                       type="button"
                       onClick={handleImportPgn}
-                      className="rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                      className="rounded-md border border-ssci-border-strong bg-white px-3.5 py-2 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
                     >
                       Import PGN
                     </button>
@@ -1275,7 +1284,7 @@ export function CoachDashboard({
                 <div>
                   <label
                     htmlFor="ed-instruction"
-                    className="mb-1 block text-xs font-semibold text-[#161b26]"
+                    className="mb-1 block text-xs font-semibold text-ssci-ink"
                   >
                     Instruksi / Penjelasan Coach Pipo
                   </label>
@@ -1284,7 +1293,7 @@ export function CoachDashboard({
                     rows={2}
                     value={edInstruction}
                     onChange={(e) => setEdInstruction(e.target.value)}
-                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                    className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                   />
                 </div>
 
@@ -1292,7 +1301,7 @@ export function CoachDashboard({
                   <div>
                     <label
                       htmlFor="ed-hint"
-                      className="mb-1 block text-xs font-semibold text-[#161b26]"
+                      className="mb-1 block text-xs font-semibold text-ssci-ink"
                     >
                       Teks Petunjuk (Hint)
                     </label>
@@ -1301,13 +1310,13 @@ export function CoachDashboard({
                       type="text"
                       value={edHint}
                       onChange={(e) => setEdHint(e.target.value)}
-                      className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                      className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="ed-video-url"
-                      className="mb-1 block text-xs font-semibold text-[#161b26]"
+                      className="mb-1 block text-xs font-semibold text-ssci-ink"
                     >
                       Link Video YouTube / Vimeo (Opsional, HTTPS)
                     </label>
@@ -1317,23 +1326,23 @@ export function CoachDashboard({
                       value={edVideoUrl}
                       onChange={(e) => setEdVideoUrl(e.target.value)}
                       placeholder="https://www.youtube.com/watch?v=..."
-                      className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
+                      className="w-full rounded-md border border-ssci-border-strong bg-white px-3 py-2 text-sm text-ssci-ink"
                     />
                   </div>
                 </div>
 
                 {edStatus && (
-                  <p className="rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3.5 py-2 text-xs font-semibold text-[#a4343f]">
+                  <p
+                    role="status"
+                    className="rounded-md border border-ssci-success-border bg-ssci-success-soft px-3.5 py-2 text-xs font-semibold text-ssci-success"
+                  >
                     {edStatus}
                   </p>
                 )}
 
-                <button
-                  type="submit"
-                  className="flex min-h-[42px] w-full items-center justify-center rounded-md bg-[#c04954] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#a73a44]"
-                >
+                <Button type="submit" className="w-full">
                   Simpan Materi ke Portal Siswa
-                </button>
+                </Button>
               </form>
             </div>
           )}

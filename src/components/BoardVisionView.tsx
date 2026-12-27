@@ -14,6 +14,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { ChessBoard } from "@/components/ChessBoard";
+import { Button } from "@/components/ui/Button";
 import {
   formatSquareForSpeechId,
   playChessSfx,
@@ -329,7 +330,13 @@ export function BoardVisionView() {
 
       if (typeof window !== "undefined") {
         timeoutsRef.current.set(() => {
-          resultCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+          const reduceMotion =
+            typeof window !== "undefined" &&
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          resultCardRef.current?.scrollIntoView({
+            behavior: reduceMotion ? "auto" : "smooth",
+            block: "start",
+          });
         }, 80);
       }
 
@@ -630,12 +637,12 @@ export function BoardVisionView() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e4dfd8] pb-4">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-ssci-border pb-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#161b26]">
-            Visi Papan &amp; Notasi FIDE (Board Vision)
+          <h1 className="font-display text-2xl font-extrabold text-ssci-ink">
+            Visi Papan &amp; Notasi FIDE
           </h1>
-          <p className="mt-1 text-sm text-[#525b6c]">
+          <p className="mt-1 text-sm text-ssci-muted">
             Latih refleks koordinat, baca notasi resmi turnamen FIDE, dan deteksi buah
             gantung dalam 3 mode interaktif.
           </p>
@@ -647,7 +654,7 @@ export function BoardVisionView() {
             [
               { id: "coord_sprint", label: "1. Sprint Koordinat", icon: Compass },
               { id: "fide_san", label: "2. Baca Notasi FIDE", icon: FileText },
-              { id: "piece_vision", label: "3. Piece Vision", icon: ShieldAlert },
+              { id: "piece_vision", label: "3. Visi Buah", icon: ShieldAlert },
             ] as const
           ).map((m) => {
             const Icon = m.icon;
@@ -655,6 +662,7 @@ export function BoardVisionView() {
               <button
                 key={m.id}
                 type="button"
+                aria-pressed={mode === m.id}
                 disabled={running}
                 onClick={() => {
                   setMode(m.id);
@@ -663,8 +671,8 @@ export function BoardVisionView() {
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-xs font-bold transition-colors disabled:opacity-50 ${
                   mode === m.id
-                    ? "bg-[#c04954] text-white"
-                    : "border border-[#d8d2c9] bg-white text-[#525b6c] hover:bg-[#f1ede8]"
+                    ? "bg-ssci-rose text-white"
+                    : "border border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -680,8 +688,8 @@ export function BoardVisionView() {
         <div
           className={
             running
-              ? "fixed inset-0 z-50 flex flex-col justify-between bg-[#161b26] px-3 py-3 text-white lg:static lg:z-auto lg:block lg:rounded-xl lg:border lg:border-[#e4dfd8] lg:bg-white lg:p-4 lg:text-[#161b26]"
-              : "rounded-xl border border-[#e4dfd8] bg-white p-4"
+              ? "fixed inset-0 z-50 flex flex-col justify-between bg-ssci-ink px-3 py-3 text-white lg:static lg:z-auto lg:block lg:rounded-xl lg:border lg:border-ssci-border lg:bg-white lg:p-4 lg:text-ssci-ink"
+              : "rounded-xl border border-ssci-border bg-white p-4"
           }
         >
           {/* Compact Mobile Fullscreen HUD Bar */}
@@ -691,8 +699,8 @@ export function BoardVisionView() {
                 <span
                   className={`rounded-md px-2.5 py-1 font-mono text-sm font-extrabold ${
                     timeLeft <= 5
-                      ? "bg-[#c04954] text-white"
-                      : "bg-white/15 text-[#fbbf24]"
+                      ? "bg-ssci-rose text-white"
+                      : "bg-white/15 text-[var(--illust-fbbf24)]"
                   }`}
                 >
                   {timeLeft}d
@@ -712,14 +720,14 @@ export function BoardVisionView() {
           )}
 
           {/* Prompt Banner */}
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#0f172a] px-4 py-2.5 text-white lg:mb-3 lg:bg-[#161b26] lg:py-3">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-ssci-ink px-4 py-2.5 text-white lg:mb-3 lg:bg-ssci-ink lg:py-3">
             {mode === "coord_sprint" && (
               <>
                 <div>
-                  <p className="text-xs font-semibold text-[#cbd5e1]">
+                  <p className="text-xs font-semibold text-[var(--illust-cbd5e1)]">
                     Klik kotak ini!
                   </p>
-                  <p className="font-mono text-3xl font-black text-[#fbbf24]">
+                  <p className="font-mono text-3xl font-black text-[var(--illust-fbbf24)]">
                     {running ? targetSq : "SIAP?"}
                   </p>
                 </div>
@@ -744,25 +752,25 @@ export function BoardVisionView() {
             {mode === "fide_san" && (
               <div className="w-full">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-[#cbd5e1]">
+                  <p className="text-xs font-semibold text-[var(--illust-cbd5e1)]">
                     Gerakkan bidak sesuai notasi FIDE ({sanIndex + 1}/{sanOrder.length})
                   </p>
                   <span className="rounded bg-white/15 px-2 py-0.5 text-xs font-bold">
                     Giliran {activeSanItem.orientation === "white" ? "Putih" : "Hitam"}
                   </span>
                 </div>
-                <p className="mt-1 font-mono text-3xl font-black text-[#fbbf24]">
+                <p className="mt-1 font-mono text-3xl font-black text-[var(--illust-fbbf24)]">
                   {running ? activeSanItem.targetSan : "SIAP?"}
                 </p>
                 {running && sanBeginnerHelp && (
-                  <p className="mt-1 text-xs text-[#e2e8f0]">{activeSanItem.hintId}</p>
+                  <p className="mt-1 text-xs text-[var(--illust-e2e8f0)]">{activeSanItem.hintId}</p>
                 )}
               </div>
             )}
 
             {mode === "piece_vision" && (
               <div className="w-full">
-                <p className="text-xs font-semibold text-[#fbbf24]">
+                <p className="text-xs font-semibold text-[var(--illust-fbbf24)]">
                   {currentPieceChallenge.kind === "hanging"
                     ? "Tantangan Buah Gantung"
                     : "Tantangan Petak Aman"}
@@ -803,10 +811,11 @@ export function BoardVisionView() {
 
           {sanStatusText && mode === "fide_san" && (
             <p
+              aria-live="polite"
               className={`mt-2 rounded-lg p-2.5 text-xs font-semibold ${
                 running
-                  ? "bg-white/15 text-white lg:bg-[#faf8f5] lg:text-[#161b26]"
-                  : "bg-[#faf8f5] text-[#161b26]"
+                  ? "bg-white/15 text-white lg:bg-ssci-canvas lg:text-ssci-ink"
+                  : "bg-ssci-canvas text-ssci-ink"
               }`}
             >
               {sanStatusText}
@@ -814,10 +823,11 @@ export function BoardVisionView() {
           )}
           {pieceFeedback && mode === "piece_vision" && (
             <p
+              aria-live="polite"
               className={`mt-2 rounded-lg p-2.5 text-xs font-semibold ${
                 running
-                  ? "bg-white/15 text-white lg:bg-[#faf8f5] lg:text-[#161b26]"
-                  : "bg-[#faf8f5] text-[#161b26]"
+                  ? "bg-white/15 text-white lg:bg-ssci-canvas lg:text-ssci-ink"
+                  : "bg-ssci-canvas text-ssci-ink"
               }`}
             >
               {pieceFeedback}
@@ -830,22 +840,22 @@ export function BoardVisionView() {
           {/* Live Scoreboard & Post-Session Result Card */}
           <section
             ref={resultCardRef}
-            className="rounded-xl border border-[#e4dfd8] bg-white p-5"
+            className="rounded-xl border border-ssci-border bg-white p-5"
           >
             <div className="grid grid-cols-3 gap-3 text-center">
-              <div className="rounded-lg bg-[#faf8f5] p-3">
-                <p className="text-xs font-semibold text-[#667085]">Waktu</p>
+              <div className="rounded-lg bg-ssci-canvas p-3">
+                <p className="text-xs font-semibold text-ssci-subtle">Waktu</p>
                 <p
                   className={`mt-0.5 font-mono text-2xl font-extrabold tabular-nums ${
-                    running && timeLeft <= 5 ? "text-rose-600" : "text-[#161b26]"
+                    running && timeLeft <= 5 ? "text-rose-600" : "text-ssci-ink"
                   }`}
                 >
                   {timeLeft}d
                 </p>
               </div>
-              <div className="rounded-lg bg-[#fdf2f3] p-3">
-                <p className="text-xs font-semibold text-[#a4343f]">Skor</p>
-                <p className="mt-0.5 font-mono text-2xl font-extrabold text-[#c04954] tabular-nums">
+              <div className="rounded-lg bg-ssci-rose-soft p-3">
+                <p className="text-xs font-semibold text-ssci-rose-ink">Skor</p>
+                <p className="mt-0.5 font-mono text-2xl font-extrabold text-ssci-rose tabular-nums">
                   {score}
                 </p>
               </div>
@@ -858,16 +868,16 @@ export function BoardVisionView() {
             </div>
 
             {sessionDone && (
-              <div className="mt-4 space-y-2 rounded-xl border border-[#bfe6d2] bg-[#edf8f2] p-4 text-xs text-[#161b26]">
+              <div className="mt-4 space-y-2 rounded-xl border border-ssci-success-border bg-ssci-success-soft p-4 text-xs text-ssci-ink">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-display text-sm font-extrabold text-[#176644]">
+                  <p className="font-display text-sm font-extrabold text-ssci-success">
                     Tantangan Selesai — Hasil Akhir
                   </p>
-                  <span className="rounded-full bg-[#176644] px-2.5 py-0.5 font-mono text-xs font-bold text-white tabular-nums">
+                  <span className="rounded-full bg-ssci-success px-2.5 py-0.5 font-mono text-xs font-bold text-white tabular-nums">
                     +{lastXpEarned} XP
                   </span>
                 </div>
-                <p className="text-[#161b26] tabular-nums">
+                <p className="text-ssci-ink tabular-nums">
                   Skor Akhir: <strong>{score}</strong> ({attempts > 0 ? Math.round((score / attempts) * 100) : 0}% akurasi dari {attempts} percobaan) · Rekor Pribadi:{" "}
                   <strong>{Math.max(personalBest, score)}</strong>. Rekor tersimpan ke server!
                 </p>
@@ -876,19 +886,15 @@ export function BoardVisionView() {
 
             <div className="mt-4 flex flex-wrap gap-2">
               {!running ? (
-                <button
-                  type="button"
-                  onClick={startSession}
-                  className="inline-flex flex-1 min-h-[42px] items-center justify-center gap-2 rounded-lg bg-[#c04954] px-4 py-2 text-sm font-bold text-white hover:bg-[#a73a44]"
-                >
+                <Button className="flex-1" onClick={startSession}>
                   <Play className="h-4 w-4" />
                   {sessionDone ? "Main Lagi" : "Mulai Tantangan"}
-                </button>
+                </Button>
               ) : (
                 <button
                   type="button"
                   onClick={() => finishSession(scoreRef.current, attemptsRef.current, mode)}
-                  className="inline-flex flex-1 min-h-[42px] items-center justify-center gap-2 rounded-lg bg-[#161b26] px-4 py-2 text-sm font-bold text-white hover:bg-[#2a3245]"
+                  className="inline-flex flex-1 min-h-11 items-center justify-center gap-2 rounded-lg bg-ssci-ink px-4 py-2 text-sm font-bold text-white hover:bg-ssci-ink-hover"
                 >
                   <RotateCcw className="h-4 w-4" />
                   Selesaikan &amp; Simpan Skor
@@ -898,15 +904,15 @@ export function BoardVisionView() {
           </section>
 
           {/* Mode Settings */}
-          <section className="rounded-xl border border-[#e4dfd8] bg-white p-5 space-y-3">
-            <h3 className="font-display text-sm font-bold text-[#161b26]">
+          <section className="rounded-xl border border-ssci-border bg-white p-5 space-y-3">
+            <h3 className="font-display text-sm font-bold text-ssci-ink">
               Pengaturan Latihan
             </h3>
 
             {mode === "coord_sprint" && (
               <div className="space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-[#525b6c]">Durasi Sprint</span>
+                  <span className="font-semibold text-ssci-muted">Durasi Sprint</span>
                   <div className="flex gap-1.5">
                     {([30, 60] as const).map((d) => (
                       <button
@@ -919,8 +925,8 @@ export function BoardVisionView() {
                         }}
                         className={`rounded-md px-3 py-1 font-bold ${
                           durationSec === d
-                            ? "bg-[#161b26] text-white"
-                            : "border border-[#d8d2c9] bg-white text-[#525b6c]"
+                            ? "bg-ssci-ink text-white"
+                            : "border border-ssci-border-strong bg-white text-ssci-muted"
                         }`}
                       >
                         {d} detik
@@ -930,7 +936,7 @@ export function BoardVisionView() {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-[#525b6c]">Sudut Pandang</span>
+                  <span className="font-semibold text-ssci-muted">Sudut Pandang</span>
                   <div className="flex gap-1.5">
                     {(
                       [
@@ -949,8 +955,8 @@ export function BoardVisionView() {
                         }}
                         className={`rounded-md px-2.5 py-1 font-bold ${
                           orientationPref === o.id
-                            ? "bg-[#161b26] text-white"
-                            : "border border-[#d8d2c9] bg-white text-[#525b6c]"
+                            ? "bg-ssci-ink text-white"
+                            : "border border-ssci-border-strong bg-white text-ssci-muted"
                         }`}
                       >
                         {o.label}
@@ -961,13 +967,13 @@ export function BoardVisionView() {
 
                 <label
                   htmlFor="vision-hide-labels"
-                  className="flex cursor-pointer items-center justify-between rounded-lg bg-[#faf8f5] px-3 py-2"
+                  className="flex cursor-pointer items-center justify-between rounded-lg bg-ssci-canvas px-3 py-2"
                 >
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#161b26]">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-ssci-ink">
                     {hideLabels ? (
-                      <EyeOff className="h-3.5 w-3.5 text-[#c04954]" />
+                      <EyeOff className="h-3.5 w-3.5 text-ssci-rose" />
                     ) : (
-                      <Eye className="h-3.5 w-3.5 text-[#525b6c]" />
+                      <Eye className="h-3.5 w-3.5 text-ssci-muted" />
                     )}
                     Mode Pro (Sembunyikan huruf/angka pinggir)
                   </span>
@@ -976,16 +982,16 @@ export function BoardVisionView() {
                     type="checkbox"
                     checked={hideLabels}
                     onChange={(e) => setHideLabels(e.target.checked)}
-                    className="h-4 w-4 accent-[#c04954]"
+                    className="h-4 w-4 accent-ssci-rose"
                   />
                 </label>
 
                 <label
                   htmlFor="vision-tts-coord"
-                  className="flex cursor-pointer items-center justify-between rounded-lg bg-[#faf8f5] px-3 py-2"
+                  className="flex cursor-pointer items-center justify-between rounded-lg bg-ssci-canvas px-3 py-2"
                 >
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#161b26]">
-                    <Volume2 className="h-3.5 w-3.5 text-[#c04954]" />
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-ssci-ink">
+                    <Volume2 className="h-3.5 w-3.5 text-ssci-rose" />
                     Bacakan Koordinat dengan Suara (TTS id-ID)
                   </span>
                   <input
@@ -994,7 +1000,7 @@ export function BoardVisionView() {
                     checked={ttsCoordEnabled && ttsEnabled}
                     disabled={!ttsEnabled}
                     onChange={(e) => setTtsCoordEnabled(e.target.checked)}
-                    className="h-4 w-4 accent-[#c04954]"
+                    className="h-4 w-4 accent-ssci-rose"
                   />
                 </label>
               </div>
@@ -1004,9 +1010,9 @@ export function BoardVisionView() {
               <div className="space-y-2.5 text-xs">
                 <label
                   htmlFor="vision-san-help"
-                  className="flex cursor-pointer items-center justify-between rounded-lg bg-[#faf8f5] px-3 py-2"
+                  className="flex cursor-pointer items-center justify-between rounded-lg bg-ssci-canvas px-3 py-2"
                 >
-                  <span className="font-semibold text-[#161b26]">
+                  <span className="font-semibold text-ssci-ink">
                     Mode Pemula (Tampilkan petunjuk simbol FIDE)
                   </span>
                   <input
@@ -1014,10 +1020,10 @@ export function BoardVisionView() {
                     type="checkbox"
                     checked={sanBeginnerHelp}
                     onChange={(e) => setSanBeginnerHelp(e.target.checked)}
-                    className="h-4 w-4 accent-[#c04954]"
+                    className="h-4 w-4 accent-ssci-rose"
                   />
                 </label>
-                <div className="rounded-lg border border-[#eee9e2] bg-[#faf8f5] p-3 text-xs leading-relaxed text-[#525b6c]">
+                <div className="rounded-lg border border-ssci-border bg-ssci-canvas p-3 text-xs leading-relaxed text-ssci-muted">
                   <strong>Kamus Cepat FIDE:</strong> <code>K</code>=Raja,{" "}
                   <code>Q</code>=Menteri, <code>R</code>=Benteng, <code>B</code>=Gajah,{" "}
                   <code>N</code>=Kuda, <code>x</code>=Makan, <code>+</code>=Skak,{" "}
@@ -1027,7 +1033,7 @@ export function BoardVisionView() {
             )}
 
             {mode === "piece_vision" && (
-              <p className="text-xs leading-relaxed text-[#525b6c]">
+              <p className="text-xs leading-relaxed text-ssci-muted">
                 Durasi 60 detik. Fokus melatih mata melihat <strong>Buah Gantung</strong>{" "}
                 (milik lawan yang lupa dijaga) dan memilih <strong>Petak Aman</strong>{" "}
                 agar tidak blunder 1 langkah di turnamen!
@@ -1036,21 +1042,21 @@ export function BoardVisionView() {
           </section>
 
           {/* High Score & Class Leaderboard */}
-          <section className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+          <section className="rounded-xl border border-ssci-border bg-white p-5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <Trophy className="h-4 w-4 text-amber-500" />
-                <h3 className="font-display text-sm font-bold text-[#161b26]">
+                <h3 className="font-display text-sm font-bold text-ssci-ink">
                   Rekor Pribadi &amp; Kelas
                 </h3>
               </div>
-              <span className="rounded-md bg-[#fdf2f3] px-2.5 py-0.5 text-xs font-extrabold text-[#c04954] tabular-nums">
+              <span className="rounded-md bg-ssci-rose-soft px-2.5 py-0.5 text-xs font-extrabold text-ssci-rose tabular-nums">
                 Rekormu: {personalBest}
               </span>
             </div>
 
             {classLeaderboard.length === 0 ? (
-              <p className="mt-2.5 text-xs text-[#667085]">
+              <p className="mt-2.5 text-xs text-ssci-subtle">
                 Belum ada rekor kelas di mode ini. Jadilah yang pertama mencetak skor!
               </p>
             ) : (
@@ -1058,12 +1064,12 @@ export function BoardVisionView() {
                 {classLeaderboard.slice(0, 5).map((row, idx) => (
                   <div
                     key={row.name}
-                    className="flex items-center justify-between rounded-lg bg-[#faf8f5] px-3 py-2 text-xs"
+                    className="flex items-center justify-between rounded-lg bg-ssci-canvas px-3 py-2 text-xs"
                   >
-                    <span className="font-semibold text-[#161b26]">
+                    <span className="font-semibold text-ssci-ink">
                       #{idx + 1} {row.name}
                     </span>
-                    <span className="font-mono font-bold text-[#c04954] tabular-nums">
+                    <span className="font-mono font-bold text-ssci-rose tabular-nums">
                       {row.score} ({row.acc}%)
                     </span>
                   </div>

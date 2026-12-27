@@ -3,6 +3,7 @@
 import React, { useId } from "react";
 import { AlertTriangle, X } from "lucide-react";
 import { ModalSurface } from "@/components/ModalSurface";
+import { Button } from "@/components/ui/Button";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -38,8 +39,8 @@ export function ConfirmDialog({
             <div
               className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
                 danger
-                  ? "bg-[#fef3f2] text-[#b42318]"
-                  : "bg-[#fdf2f3] text-[#a4343f]"
+                  ? "bg-ssci-danger-soft text-ssci-danger"
+                  : "bg-ssci-rose-soft text-ssci-rose-ink"
               }`}
             >
               <AlertTriangle className="h-5 w-5" />
@@ -47,13 +48,13 @@ export function ConfirmDialog({
             <div>
               <h2
                 id={titleId}
-                className="font-display text-base font-bold text-[#161b26]"
+                className="font-display text-base font-bold text-ssci-ink"
               >
                 {title}
               </h2>
               <p
                 id={descriptionId}
-                className="mt-1.5 text-sm leading-relaxed text-[#525b6c]"
+                className="mt-1.5 text-sm leading-relaxed text-ssci-muted"
               >
                 {description}
               </p>
@@ -63,32 +64,19 @@ export function ConfirmDialog({
             type="button"
             onClick={onCancel}
             aria-label="Tutup dialog"
-            className="rounded-md p-1 text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+            className="rounded-md p-1 text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            data-initial-focus
-            className="min-h-[40px] rounded-md border border-[#cfc8be] bg-white px-4 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
-          >
+          <Button variant="secondary" onClick={onCancel} data-initial-focus>
             {cancelLabel}
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className={`min-h-[40px] rounded-md px-4 py-2 text-xs font-semibold text-white transition-colors ${
-              danger
-                ? "bg-[#b42318] hover:bg-[#912018]"
-                : "bg-[#c04954] hover:bg-[#a73a44]"
-            }`}
-          >
+          </Button>
+          <Button variant={danger ? "danger" : "primary"} onClick={onConfirm}>
             {confirmLabel}
-          </button>
+          </Button>
         </div>
       </div>
     </ModalSurface>

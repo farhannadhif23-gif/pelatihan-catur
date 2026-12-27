@@ -18,7 +18,9 @@ import {
   Zap,
 } from "lucide-react";
 import { PipoMascot } from "@/components/PipoMascot";
+import { Button } from "@/components/ui/Button";
 import { BADGES } from "@/data/curriculum";
+import { formatTanggalId } from "@/lib/format-tanggal";
 import { getDailyPuzzleIndex, todayWibIso } from "@/lib/security";
 import { useSsci } from "@/lib/store";
 import {
@@ -50,7 +52,7 @@ interface StudentDashboardProps {
 }
 
 function renderBadgeIcon(icon: string, unlocked: boolean) {
-  const cls = `h-4 w-4 ${unlocked ? "text-[#a4343f]" : "text-[#667085]"}`;
+  const cls = `h-4 w-4 ${unlocked ? "text-ssci-rose-ink" : "text-ssci-subtle"}`;
   switch (icon) {
     case "star":
       return <Star className={cls} />;
@@ -207,24 +209,24 @@ export function StudentDashboard({
   return (
     <div className="space-y-6">
       {/* Header hangat & ringkas dengan maskot Pipo */}
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e4dfd8] pb-5">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-ssci-border pb-5">
         <div className="flex items-center gap-3.5">
           <PipoMascot mood="happy" size={52} className="shrink-0" />
           <div>
-            <h1 className="font-display text-2xl font-extrabold text-[#161b26] sm:text-3xl">
+            <h1 className="font-display text-2xl font-extrabold text-ssci-ink sm:text-3xl">
               Halo, {activeStudent.name.split(" ")[0]}
             </h1>
-            <p className="mt-0.5 text-sm text-[#525b6c]">
+            <p className="mt-0.5 text-sm text-ssci-muted">
               {activeClass.name} · {activeClass.schedule} · Pelatih:{" "}
               {activeClass.coachName}
               {sppSummary !== null && (
                 <span
                   className={`ml-2 inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-bold tabular-nums ${
                     sppSummary.remainingSessions <= 0
-                      ? "border-[#fecdca] bg-[#fef3f2] text-[#b42318]"
+                      ? "border-ssci-danger-border bg-ssci-danger-soft text-ssci-danger"
                       : sppSummary.remainingSessions === 1
                       ? "border-amber-300 bg-amber-50 text-amber-900"
-                      : "border-[#bfe6d2] bg-[#edf8f2] text-[#176644]"
+                      : "border-ssci-success-border bg-ssci-success-soft text-ssci-success"
                   }`}
                 >
                   Sisa SPP: {sppSummary.remainingSessions} sesi
@@ -236,24 +238,20 @@ export function StudentDashboard({
 
         <div className="flex flex-wrap items-center gap-2.5">
           {urgentAssignment ? (
-            <a href="#pr-kelas" className="inline-flex min-h-11 items-center rounded-md bg-[#a73a44] px-4 py-2 text-sm font-semibold text-white hover:bg-[#8c2933]">
+            <a href="#pr-kelas" className="inline-flex min-h-11 items-center rounded-md bg-ssci-rose-hover px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--illust-8c2933)]">
               Kerjakan PR: {urgentAssignment.title}
             </a>
           ) : nextLesson ? (
-            <button
-              type="button"
-              onClick={() => onOpenLesson(nextLesson.id)}
-              className="inline-flex min-h-[40px] items-center rounded-md bg-[#c04954] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#a73a44]"
-            >
+            <Button onClick={() => onOpenLesson(nextLesson.id)}>
               {completedLessonsCount ? "Lanjutkan" : "Mulai"} Materi: {nextLesson.title}
-            </button>
+            </Button>
           ) : (
-            <button type="button" onClick={() => onNavigate("puzzles")} className="inline-flex min-h-11 items-center rounded-md bg-[#a73a44] px-4 py-2 text-sm font-semibold text-white">Mulai Latihan Taktik</button>
+            <button type="button" onClick={() => onNavigate("puzzles")} className="inline-flex min-h-11 items-center rounded-md bg-ssci-rose-hover px-4 py-2 text-sm font-semibold text-white">Mulai Latihan Taktik</button>
           )}
           <button
             type="button"
             onClick={() => onNavigate("practice")}
-            className="inline-flex min-h-[40px] items-center rounded-md border border-[#cfc8be] bg-white px-4 py-2 text-sm font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+            className="inline-flex min-h-[40px] items-center rounded-md border border-ssci-border-strong bg-white px-4 py-2 text-sm font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
           >
             Sparring Bot
           </button>
@@ -262,12 +260,12 @@ export function StudentDashboard({
 
       {/* Banner Kuis Kalibrasi Level (khusus siswa baru yang belum placementDone) */}
       {!activeStudent.placementDone && (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f3cfd3] bg-[#fdf2f3] px-4 py-3.5">
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ssci-rose-border bg-ssci-rose-soft px-4 py-3.5">
           <div>
-            <p className="text-sm font-bold text-[#161b26]">
+            <p className="text-sm font-bold text-ssci-ink">
               Ukur level taktik awalmu dalam 1 menit!
             </p>
-            <p className="text-xs text-[#525b6c]">
+            <p className="text-xs text-ssci-muted">
               Jawab 4 posisi singkat agar soal Mode Adaptif langsung pas dengan
               kemampuanmu.
             </p>
@@ -275,7 +273,7 @@ export function StudentDashboard({
           <button
             type="button"
             onClick={onOpenPlacement}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md bg-[#c04954] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#a73a44]"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md bg-ssci-rose px-3.5 py-1.5 text-xs font-bold text-white hover:bg-ssci-rose-hover"
           >
             Mulai Kalibrasi
             <ArrowRight className="h-3.5 w-3.5" />
@@ -286,53 +284,53 @@ export function StudentDashboard({
       {/* Strip progres terpadu — border 2x2 rapi di mobile */}
       <section
         aria-label="Ringkasan progres siswa"
-        className="grid grid-cols-2 overflow-hidden rounded-xl border border-[#e4dfd8] bg-white sm:grid-cols-4"
+        className="grid grid-cols-2 overflow-hidden rounded-xl border border-ssci-border bg-white sm:grid-cols-4"
       >
-        <div className="border-b border-r border-[#e4dfd8] p-4 sm:border-b-0">
-          <p className="text-xs text-[#667085]">Gelar &amp; XP</p>
-          <p className="mt-1 text-base font-extrabold text-[#161b26]">
+        <div className="border-b border-r border-ssci-border p-4 sm:border-b-0">
+          <p className="text-xs text-ssci-subtle">Gelar &amp; XP</p>
+          <p className="mt-1 text-base font-extrabold text-ssci-ink">
             {titleInfo.name}
           </p>
-          <p className="mt-0.5 text-xs text-[#525b6c] tabular-nums">
+          <p className="mt-0.5 text-xs text-ssci-muted tabular-nums">
             {activeStudent.xp}
             {titleInfo.nextXp ? ` / ${titleInfo.nextXp} XP` : " XP (Master)"}
           </p>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#f1ede8]">
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ssci-subtle-bg">
             <div
-              className="h-full rounded-full bg-[#c04954] transition-[width] duration-300"
+              className="h-full rounded-full bg-ssci-rose transition-[width] duration-300"
               style={{ width: `${xpPct}%` }}
             />
           </div>
         </div>
 
-        <div className="border-b border-[#e4dfd8] p-4 sm:border-b-0 sm:border-r">
-          <p className="text-xs text-[#667085]">Streak harian</p>
-          <p className="mt-1 text-xl font-extrabold text-[#161b26] tabular-nums">
+        <div className="border-b border-ssci-border p-4 sm:border-b-0 sm:border-r">
+          <p className="text-xs text-ssci-subtle">Streak harian</p>
+          <p className="mt-1 text-xl font-extrabold text-ssci-ink tabular-nums">
             {activeStudent.streak} hari
           </p>
-          <p className="mt-0.5 text-xs text-[#525b6c] tabular-nums">
+          <p className="mt-0.5 text-xs text-ssci-muted tabular-nums">
             {activeStudent.streakFreezeLeft} freeze · rekor{" "}
             {activeStudent.longestStreak ?? activeStudent.streak} hr
           </p>
         </div>
 
-        <div className="border-r border-[#e4dfd8] p-4">
-          <p className="text-xs text-[#667085]">Rating &amp; Bintang</p>
-          <p className="mt-1 text-xl font-extrabold text-[#161b26] tabular-nums">
+        <div className="border-r border-ssci-border p-4">
+          <p className="text-xs text-ssci-subtle">Rating &amp; Bintang</p>
+          <p className="mt-1 text-xl font-extrabold text-ssci-ink tabular-nums">
             {activeStudent.puzzleRating}
           </p>
-          <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-[#525b6c] tabular-nums">
+          <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-ssci-muted tabular-nums">
             <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
             {totalStars} bintang · {activeStudent.solvedPuzzleIds.length} soal
           </p>
         </div>
 
         <div className="p-4">
-          <p className="text-xs text-[#667085]">Materi &amp; Rush</p>
-          <p className="mt-1 text-xl font-extrabold text-[#161b26] tabular-nums">
+          <p className="text-xs text-ssci-subtle">Materi &amp; Rush</p>
+          <p className="mt-1 text-xl font-extrabold text-ssci-ink tabular-nums">
             {completedLessonsCount} / {lessons.length}
           </p>
-          <p className="mt-0.5 text-xs text-[#525b6c] tabular-nums">
+          <p className="mt-0.5 text-xs text-ssci-muted tabular-nums">
             {activeStudent.completedDrillIds.length} drill · Rush{" "}
             {activeStudent.puzzleRushBest ?? 0}
           </p>
@@ -345,21 +343,21 @@ export function StudentDashboard({
         className="grid gap-3 md:grid-cols-2"
       >
         {dailyPuzzle && (
-          <div className="flex min-w-0 flex-col items-start justify-between gap-3 rounded-xl border border-[#e4dfd8] bg-white p-4 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-col items-start justify-between gap-3 rounded-xl border border-ssci-border bg-white p-4 sm:flex-row sm:items-center">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-[#a4343f]">
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-ssci-rose-ink">
                   <Calendar className="h-3.5 w-3.5" />
                   Puzzle Harian SSCI
                 </span>
                 <span className="notation-chip">ELO {dailyPuzzle.rating}</span>
                 {dailySolved && (
-                  <span className="rounded-full border border-[#bfe6d2] bg-[#edf8f2] px-2 py-0.5 text-xs font-semibold text-[#176644]">
+                  <span className="rounded-full border border-ssci-success-border bg-ssci-success-soft px-2 py-0.5 text-xs font-semibold text-ssci-success">
                     Tuntas
                   </span>
                 )}
               </div>
-              <p className="mt-1 break-words text-sm font-bold text-[#161b26]">
+              <p className="mt-1 break-words text-sm font-bold text-ssci-ink">
                 {dailySolved
                   ? dailyPuzzle.title
                   : `Giliran ${
@@ -370,7 +368,7 @@ export function StudentDashboard({
             <button
               type="button"
               onClick={() => onOpenPuzzleById(dailyPuzzle.id)}
-              className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-md bg-[#c04954] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#a73a44]"
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-md bg-ssci-rose px-3.5 py-2 text-xs font-semibold text-white hover:bg-ssci-rose-hover"
             >
               {dailySolved ? "Lihat" : "Pecahkan"}
               <ArrowRight className="h-3.5 w-3.5" />
@@ -378,21 +376,21 @@ export function StudentDashboard({
           </div>
         )}
 
-        <div className="flex min-w-0 flex-col items-start justify-between gap-3 rounded-xl border border-[#e4dfd8] bg-white p-4 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-col items-start justify-between gap-3 rounded-xl border border-ssci-border bg-white p-4 sm:flex-row sm:items-center">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#525b6c]">
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-ssci-muted">
               {weakestTheme.acc !== null && weakestTheme.acc < 60 ? (
-                <AlertTriangle className="h-3.5 w-3.5 text-[#a4343f]" />
+                <AlertTriangle className="h-3.5 w-3.5 text-ssci-rose-ink" />
               ) : (
-                <Target className="h-3.5 w-3.5 text-[#a4343f]" />
+                <Target className="h-3.5 w-3.5 text-ssci-rose-ink" />
               )}
               Latih Tema Terlemah
             </span>
-            <p className="mt-1 break-words text-sm font-bold text-[#161b26]">
+            <p className="mt-1 break-words text-sm font-bold text-ssci-ink">
               {PUZZLE_THEME_LABELS[weakestTheme.theme].id} (
               {PUZZLE_THEME_LABELS[weakestTheme.theme].en})
               {weakestTheme.acc !== null && (
-                <span className="ml-1.5 font-mono text-xs text-[#a4343f] tabular-nums">
+                <span className="ml-1.5 font-mono text-xs text-ssci-rose-ink tabular-nums">
                   {weakestTheme.acc}%
                 </span>
               )}
@@ -401,7 +399,7 @@ export function StudentDashboard({
           <button
             type="button"
             onClick={() => onOpenPuzzleTheme(weakestTheme.theme)}
-            className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-md border border-ssci-border-strong bg-white px-3.5 py-2 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
           >
             Latih Sekarang
             <ArrowRight className="h-3.5 w-3.5" />
@@ -417,23 +415,23 @@ export function StudentDashboard({
         <button
           type="button"
           onClick={() => onNavigate("srs")}
-          className="flex items-start gap-3 rounded-xl border border-[#e4dfd8] bg-white p-4 text-left transition-colors hover:border-[#c04954] hover:bg-[#fdf2f3]/40"
+          className="flex items-start gap-3 rounded-xl border border-ssci-border bg-white p-4 text-left transition-colors hover:border-ssci-rose hover:bg-ssci-rose-soft/40"
         >
-          <div className="rounded-lg bg-[#fdf2f3] p-2 text-[#c04954]">
+          <div className="rounded-lg bg-ssci-rose-soft p-2 text-ssci-rose">
             <Brain className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-bold text-[#161b26]">
+              <p className="text-sm font-bold text-ssci-ink">
                 Bank Latihan Ulang
               </p>
               {srsDueCount > 0 && (
-                <span className="rounded-full bg-[#c04954] px-2 py-0.5 text-xs font-extrabold text-white tabular-nums">
+                <span className="rounded-full bg-ssci-rose px-2 py-0.5 text-xs font-extrabold text-white tabular-nums">
                   {srsDueCount} siap
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-xs text-[#525b6c]">
+            <p className="mt-0.5 text-xs text-ssci-muted">
               Ulang puzzle salah &amp; blunder partaimu (jadwal 1/3/7/14 hari).
             </p>
           </div>
@@ -442,16 +440,16 @@ export function StudentDashboard({
         <button
           type="button"
           onClick={() => onNavigate("review")}
-          className="flex items-start gap-3 rounded-xl border border-[#e4dfd8] bg-white p-4 text-left transition-colors hover:border-[#c04954] hover:bg-[#fdf2f3]/40"
+          className="flex items-start gap-3 rounded-xl border border-ssci-border bg-white p-4 text-left transition-colors hover:border-ssci-rose hover:bg-ssci-rose-soft/40"
         >
-          <div className="rounded-lg bg-[#f1ede8] p-2 text-[#161b26]">
+          <div className="rounded-lg bg-ssci-subtle-bg p-2 text-ssci-ink">
             <BarChart3 className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold text-[#161b26]">
+            <p className="text-sm font-bold text-ssci-ink">
               Analisis Partai (PGN)
             </p>
-            <p className="mt-0.5 text-xs text-[#525b6c]">
+            <p className="mt-0.5 text-xs text-ssci-muted">
               Review Blunder/Brilian Stockfish + mode Perbaiki Blunder interaktif.
             </p>
           </div>
@@ -460,16 +458,16 @@ export function StudentDashboard({
         <button
           type="button"
           onClick={() => onNavigate("vision")}
-          className="flex items-start gap-3 rounded-xl border border-[#e4dfd8] bg-white p-4 text-left transition-colors hover:border-[#c04954] hover:bg-[#fdf2f3]/40"
+          className="flex items-start gap-3 rounded-xl border border-ssci-border bg-white p-4 text-left transition-colors hover:border-ssci-rose hover:bg-ssci-rose-soft/40"
         >
           <div className="rounded-lg bg-emerald-50 p-2 text-emerald-700">
             <Compass className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold text-[#161b26]">
+            <p className="text-sm font-bold text-ssci-ink">
               Visi Papan &amp; FIDE
             </p>
-            <p className="mt-0.5 text-xs text-[#525b6c]">
+            <p className="mt-0.5 text-xs text-ssci-muted">
               Sprint Koordinat suara, baca notasi SAN FIDE &amp; buah gantung.
             </p>
           </div>
@@ -481,13 +479,13 @@ export function StudentDashboard({
       <div className="grid items-start gap-6 lg:grid-cols-[1.45fr_1fr]">
         <div className="space-y-6">
           {/* Tugas Mingguan */}
-          <section className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+          <section className="rounded-xl border border-ssci-border bg-white p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
-                <h2 className="font-display text-base font-bold text-[#161b26]">
+                <h2 className="font-display text-base font-bold text-ssci-ink">
                   PR &amp; Tugas dari Pelatih
                 </h2>
-                <p className="mt-0.5 text-xs text-[#667085]">
+                <p className="mt-0.5 text-xs text-ssci-subtle">
                   Selesaikan setiap bagian untuk mendapatkan bonus XP dan
                   lencana Rajin PR.
                 </p>
@@ -498,12 +496,12 @@ export function StudentDashboard({
             </div>
 
             {classAssignments.length === 0 ? (
-              <p className="mt-4 rounded-lg border border-dashed border-[#cfc8be] bg-[#f7f5f2] px-4 py-6 text-center text-sm text-[#525b6c]">
+              <p className="mt-4 rounded-lg border border-dashed border-ssci-border-strong bg-ssci-bg px-4 py-6 text-center text-sm text-ssci-muted">
                 Belum ada PR baru untuk kelasmu. Kamu bisa lanjut latihan
                 mandiri di menu Materi atau Taktik.
               </p>
             ) : (
-              <div className="mt-4 divide-y divide-[#e4dfd8]">
+              <div className="mt-4 divide-y divide-ssci-border">
                 {classAssignments.map((asg) => {
                   const prog = activeStudent.assignmentProgress[asg.id] ?? {
                     lessonDone: false,
@@ -520,14 +518,14 @@ export function StudentDashboard({
                     <div key={asg.id} className="py-4 first:pt-1 last:pb-0">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-bold text-[#161b26]">
+                          <h3 className="text-sm font-bold text-ssci-ink">
                             {asg.title}
                           </h3>
                           <span
                             className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                               prog.completed
-                                ? "border-[#bfe6d2] bg-[#edf8f2] text-[#176644]"
-                                : "border-[#f3cfd3] bg-[#fdf2f3] text-[#a4343f]"
+                                ? "border-ssci-success-border bg-ssci-success-soft text-ssci-success"
+                                : "border-ssci-rose-border bg-ssci-rose-soft text-ssci-rose-ink"
                             }`}
                           >
                             {prog.completed ? "Tuntas" : "Aktif"}
@@ -536,20 +534,20 @@ export function StudentDashboard({
                         <span className="notation-chip">+{asg.xpBonus} XP</span>
                       </div>
 
-                      <p className="mt-1 flex items-center gap-1.5 text-xs text-[#667085] tabular-nums">
+                      <p className="mt-1 flex items-center gap-1.5 text-xs text-ssci-subtle tabular-nums">
                         <CalendarClock className="h-3.5 w-3.5" />
-                        Tenggat {asg.dueDate} · {asg.coachName}
+                        Tenggat {formatTanggalId(asg.dueDate)} · {asg.coachName}
                       </p>
 
                       <div className="mt-3 space-y-2">
                         {targetLesson && (
-                          <div className="flex items-center justify-between gap-3 rounded-lg bg-[#f7f5f2] px-3.5 py-2">
-                            <div className="flex items-center gap-2 text-xs font-medium text-[#161b26]">
+                          <div className="flex items-center justify-between gap-3 rounded-lg bg-ssci-bg px-3.5 py-2">
+                            <div className="flex items-center gap-2 text-xs font-medium text-ssci-ink">
                               <CheckCircle2
                                 className={`h-4 w-4 shrink-0 ${
                                   prog.lessonDone
-                                    ? "text-[#176644]"
-                                    : "text-[#cfc8be]"
+                                    ? "text-ssci-success"
+                                    : "text-ssci-border-strong"
                                 }`}
                               />
                               <span>Materi: {targetLesson.title}</span>
@@ -557,7 +555,7 @@ export function StudentDashboard({
                             <button
                               type="button"
                               onClick={() => onOpenLesson(targetLesson.id)}
-                              className="shrink-0 rounded-md bg-[#c04954] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44]"
+                              className="shrink-0 rounded-md bg-ssci-rose px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-ssci-rose-hover"
                             >
                               {prog.lessonDone ? "Ulangi" : "Kerjakan"}
                             </button>
@@ -565,13 +563,13 @@ export function StudentDashboard({
                         )}
 
                         {asg.puzzleTargetCount > 0 && (
-                          <div className="flex items-center justify-between gap-3 rounded-lg bg-[#f7f5f2] px-3.5 py-2">
-                            <div className="flex items-center gap-2 text-xs font-medium text-[#161b26] tabular-nums">
+                          <div className="flex items-center justify-between gap-3 rounded-lg bg-ssci-bg px-3.5 py-2">
+                            <div className="flex items-center gap-2 text-xs font-medium text-ssci-ink tabular-nums">
                               <CheckCircle2
                                 className={`h-4 w-4 shrink-0 ${
                                   prog.puzzlesDone >= asg.puzzleTargetCount
-                                    ? "text-[#176644]"
-                                    : "text-[#cfc8be]"
+                                    ? "text-ssci-success"
+                                    : "text-ssci-border-strong"
                                 }`}
                               />
                               <span>
@@ -587,7 +585,7 @@ export function StudentDashboard({
                               onClick={() =>
                                 onOpenPuzzleTheme(asg.puzzleTheme)
                               }
-                              className="shrink-0 rounded-md border border-[#cfc8be] bg-white px-3 py-1.5 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                              className="shrink-0 rounded-md border border-ssci-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
                             >
                               Latihan
                             </button>
@@ -595,13 +593,13 @@ export function StudentDashboard({
                         )}
 
                         {targetDrill && (
-                          <div className="flex items-center justify-between gap-3 rounded-lg bg-[#f7f5f2] px-3.5 py-2">
-                            <div className="flex items-center gap-2 text-xs font-medium text-[#161b26]">
+                          <div className="flex items-center justify-between gap-3 rounded-lg bg-ssci-bg px-3.5 py-2">
+                            <div className="flex items-center gap-2 text-xs font-medium text-ssci-ink">
                               <CheckCircle2
                                 className={`h-4 w-4 shrink-0 ${
                                   prog.drillDone
-                                    ? "text-[#176644]"
-                                    : "text-[#cfc8be]"
+                                    ? "text-ssci-success"
+                                    : "text-ssci-border-strong"
                                 }`}
                               />
                               <span>Drill: {targetDrill.title}</span>
@@ -609,7 +607,7 @@ export function StudentDashboard({
                             <button
                               type="button"
                               onClick={() => onOpenDrill(targetDrill.id)}
-                              className="shrink-0 rounded-md border border-[#cfc8be] bg-white px-3 py-1.5 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                              className="shrink-0 rounded-md border border-ssci-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
                             >
                               Praktek
                             </button>
@@ -624,26 +622,26 @@ export function StudentDashboard({
           </section>
 
           {/* Daftar Jalur Kurikulum */}
-          <section className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+          <section className="rounded-xl border border-ssci-border bg-white p-5">
             <div className="flex items-baseline justify-between gap-2">
               <div>
-                <h2 className="font-display text-base font-bold text-[#161b26]">
+                <h2 className="font-display text-base font-bold text-ssci-ink">
                   Kurikulum 3 tahap SSCI
                 </h2>
-                <p className="mt-0.5 text-xs text-[#667085]">
+                <p className="mt-0.5 text-xs text-ssci-subtle">
                   Pilih tahap materi sesuai level latihanmu saat ini.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate("lessons")}
-                className="text-xs font-semibold text-[#a4343f] hover:underline"
+                className="text-xs font-semibold text-ssci-rose-ink hover:underline"
               >
                 Semua materi →
               </button>
             </div>
 
-            <div className="mt-3 divide-y divide-[#e4dfd8]">
+            <div className="mt-3 divide-y divide-ssci-border">
               {levelSummary.map((lvl) => {
                 const trackLessons = lessons.filter(
                   (l) => l.track === lvl.track
@@ -657,16 +655,16 @@ export function StudentDashboard({
                     key={lvl.num}
                     type="button"
                     onClick={() => onOpenLessonTrack(lvl.track)}
-                    className="-mx-2 flex w-full items-center justify-between gap-4 rounded-md px-2 py-3 text-left transition-colors hover:bg-[#f7f5f2]"
+                    className="-mx-2 flex w-full items-center justify-between gap-4 rounded-md px-2 py-3 text-left transition-colors hover:bg-ssci-bg"
                   >
                     <div>
-                      <p className="text-sm font-bold text-[#161b26]">
+                      <p className="text-sm font-bold text-ssci-ink">
                         {lvl.name}{" "}
-                        <span className="ml-1 font-mono text-xs font-semibold text-[#a4343f] tabular-nums">
+                        <span className="ml-1 font-mono text-xs font-semibold text-ssci-rose-ink tabular-nums">
                           ({doneCount}/{trackLessons.length})
                         </span>
                       </p>
-                      <p className="mt-0.5 text-xs text-[#525b6c]">
+                      <p className="mt-0.5 text-xs text-ssci-muted">
                         {lvl.subtitle}
                       </p>
                     </div>
@@ -680,41 +678,41 @@ export function StudentDashboard({
 
         {/* Kolom Kanan: Tabel Peringkat Kelas + Lencana */}
         <div className="space-y-6">
-          <section className="rounded-xl border border-[#e4dfd8] bg-white p-5">
-            <h2 className="font-display text-base font-bold text-[#161b26]">
+          <section className="rounded-xl border border-ssci-border bg-white p-5">
+            <h2 className="font-display text-base font-bold text-ssci-ink">
               Peringkat mingguan kelas
             </h2>
-            <p className="mt-0.5 text-xs text-[#667085]">{activeClass.name}</p>
+            <p className="mt-0.5 text-xs text-ssci-subtle">{activeClass.name}</p>
 
             <div className="mt-3 overflow-x-auto">
               <table className="w-full border-collapse text-sm">
                 <thead>
-                  <tr className="border-b border-[#cfc8be] text-left text-xs font-semibold text-[#667085]">
+                  <tr className="border-b border-ssci-border-strong text-left text-xs font-semibold text-ssci-subtle">
                     <th className="py-2 pr-2">#</th>
                     <th className="py-2 pr-2">Siswa</th>
                     <th className="py-2 text-right">XP Minggu Ini</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#e4dfd8]">
+                <tbody className="divide-y divide-ssci-border">
                   {classLeaderboard.map((stu, idx) => {
                     const isMe = stu.id === activeStudent.id;
                     return (
                       <tr
                         key={stu.id}
-                        className={isMe ? "bg-[#fdf2f3]" : undefined}
+                        className={isMe ? "bg-ssci-rose-soft" : undefined}
                       >
-                        <td className="py-2.5 pr-2 font-mono text-xs text-[#525b6c] tabular-nums">
+                        <td className="py-2.5 pr-2 font-mono text-xs text-ssci-muted tabular-nums">
                           {idx + 1}
                         </td>
-                        <td className="py-2.5 pr-2 font-semibold text-[#161b26]">
+                        <td className="py-2.5 pr-2 font-semibold text-ssci-ink">
                           {stu.name}
                           {isMe && (
-                            <span className="ml-1.5 rounded-full border border-[#f3cfd3] bg-white px-2 py-0.5 text-xs font-semibold text-[#a4343f]">
+                            <span className="ml-1.5 rounded-full border border-ssci-rose-border bg-white px-2 py-0.5 text-xs font-semibold text-ssci-rose-ink">
                               Kamu
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 text-right font-mono text-xs font-bold text-[#161b26] tabular-nums">
+                        <td className="py-2.5 text-right font-mono text-xs font-bold text-ssci-ink tabular-nums">
                           {stu.weeklyXp} XP
                         </td>
                       </tr>
@@ -725,17 +723,17 @@ export function StudentDashboard({
             </div>
           </section>
 
-          <section className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+          <section className="rounded-xl border border-ssci-border bg-white p-5">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-display text-base font-bold text-[#161b26]">
+              <h2 className="font-display text-base font-bold text-ssci-ink">
                 Lencana pencapaian
               </h2>
-              <span className="font-mono text-xs text-[#667085] tabular-nums">
+              <span className="font-mono text-xs text-ssci-subtle tabular-nums">
                 {activeStudent.earnedBadgeIds.length}/{BADGES.length}
               </span>
             </div>
 
-            <ul className="mt-3 divide-y divide-[#e4dfd8]">
+            <ul className="mt-3 divide-y divide-ssci-border">
               {BADGES.map((badge) => {
                 const unlocked = activeStudent.earnedBadgeIds.includes(
                   badge.id
@@ -743,34 +741,32 @@ export function StudentDashboard({
                 return (
                   <li
                     key={badge.id}
-                    className={`flex items-start justify-between gap-3 py-3 first:pt-1 last:pb-0 ${
-                      unlocked ? "" : "opacity-60"
-                    }`}
+                    className="flex items-start justify-between gap-3 py-3 first:pt-1 last:pb-0"
                   >
                     <div>
                       <div className="flex items-center gap-2">
                         <span
                           className={`inline-flex h-7 w-7 items-center justify-center rounded-md border ${
                             unlocked
-                              ? "border-[#f3cfd3] bg-[#fdf2f3]"
-                              : "border-[#e4dfd8] bg-[#f7f5f2]"
+                              ? "border-ssci-rose-border bg-ssci-rose-soft"
+                              : "border-ssci-border bg-ssci-bg opacity-60"
                           }`}
                         >
                           {renderBadgeIcon(badge.icon, unlocked)}
                         </span>
-                        <span className="text-sm font-bold text-[#161b26]">
+                        <span className="text-sm font-bold text-ssci-ink">
                           {badge.title}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-[#525b6c]">
+                      <p className="mt-1 text-xs text-ssci-muted">
                         {badge.description}
                       </p>
                     </div>
                     <span
                       className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold ${
                         unlocked
-                          ? "border-[#bfe6d2] bg-[#edf8f2] text-[#176644]"
-                          : "border-[#e4dfd8] bg-[#f7f5f2] text-[#667085]"
+                          ? "border-ssci-success-border bg-ssci-success-soft text-ssci-success"
+                          : "border-ssci-border bg-ssci-bg text-ssci-subtle"
                       }`}
                     >
                       {unlocked ? "Diraih" : "Terkunci"}

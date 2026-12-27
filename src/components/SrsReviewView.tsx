@@ -14,6 +14,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { ChessBoard } from "@/components/ChessBoard";
+import { Button } from "@/components/ui/Button";
 import { playChessSfx, speakIndonesian } from "@/lib/audio-manager";
 import {
   ALTERNATIVE_MOVE_PENDING_TEXT,
@@ -339,12 +340,12 @@ export function SrsReviewView({
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e4dfd8] pb-4">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-ssci-border pb-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#161b26]">
+          <h1 className="font-display text-2xl font-extrabold text-ssci-ink">
             Bank Latihan Ulang (Spaced Repetition)
           </h1>
-          <p className="mt-1 text-sm text-[#525b6c]">
+          <p className="mt-1 text-sm text-ssci-muted">
             Semua puzzle yang salah/pakai Hint &amp; Blunder (&gt;2 pion) dari partaimu
             otomatis dijadwalkan ulang di Hari ke-1, 3, 7, 14 hingga lulus 2x bersih tanpa
             Hint.
@@ -354,7 +355,7 @@ export function SrsReviewView({
         <button
           type="button"
           onClick={fetchCards}
-          className="inline-flex items-center gap-1.5 rounded-md border border-[#d8d2c9] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+          className="inline-flex items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3.5 py-2 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           Segarkan Antrean
@@ -362,80 +363,72 @@ export function SrsReviewView({
       </header>
 
       {/* Stats Strip */}
-      <section className="grid grid-cols-2 overflow-hidden rounded-xl border border-[#e4dfd8] bg-white sm:grid-cols-4">
-        <div className="border-b border-r border-[#e4dfd8] p-4 sm:border-b-0">
-          <p className="text-xs text-[#667085]">Siap Diulang Hari Ini</p>
-          <p className="mt-1 text-2xl font-extrabold text-[#c04954] tabular-nums">
+      <section className="grid grid-cols-2 overflow-hidden rounded-xl border border-ssci-border bg-white sm:grid-cols-4">
+        <div className="border-b border-r border-ssci-border p-4 sm:border-b-0">
+          <p className="text-xs text-ssci-subtle">Siap Diulang Hari Ini</p>
+          <p className="mt-1 text-2xl font-extrabold text-ssci-rose tabular-nums">
             {data?.stats.due ?? 0}
           </p>
         </div>
-        <div className="border-b border-[#e4dfd8] p-4 sm:border-b-0 sm:border-r">
-          <p className="text-xs text-[#667085]">Terjadwal (1 / 3 / 7 / 14 hr)</p>
-          <p className="mt-1 text-2xl font-extrabold text-[#161b26] tabular-nums">
+        <div className="border-b border-ssci-border p-4 sm:border-b-0 sm:border-r">
+          <p className="text-xs text-ssci-subtle">Terjadwal (1 / 3 / 7 / 14 hr)</p>
+          <p className="mt-1 text-2xl font-extrabold text-ssci-ink tabular-nums">
             {data?.stats.upcoming ?? 0}
           </p>
         </div>
-        <div className="border-r border-[#e4dfd8] p-4">
-          <p className="text-xs text-[#667085]">Sudah Dikuasai (Mastered)</p>
+        <div className="border-r border-ssci-border p-4">
+          <p className="text-xs text-ssci-subtle">Sudah Dikuasai (Mastered)</p>
           <p className="mt-1 text-2xl font-extrabold text-emerald-700 tabular-nums">
             {data?.stats.mastered ?? 0}
           </p>
         </div>
         <div className="p-4">
-          <p className="text-xs text-[#667085]">Total Kartu Pribadi</p>
-          <p className="mt-1 text-2xl font-extrabold text-[#161b26] tabular-nums">
+          <p className="text-xs text-ssci-subtle">Total Kartu Pribadi</p>
+          <p className="mt-1 text-2xl font-extrabold text-ssci-ink tabular-nums">
             {data?.stats.total ?? 0}
           </p>
         </div>
       </section>
 
       {loading ? (
-        <div className="rounded-xl border border-[#e4dfd8] bg-white p-8 text-center text-sm text-[#667085]">
+        <div className="rounded-xl border border-ssci-border bg-white p-8 text-center text-sm text-ssci-subtle">
           Memuat Bank Latihan Ulang...
         </div>
       ) : loadError ? (
         <div
           role="alert"
-          className="rounded-xl border border-[#f3cfd3] bg-white p-8 text-center"
+          className="rounded-xl border border-ssci-rose-border bg-white p-8 text-center"
         >
-          <h2 className="font-display text-lg font-extrabold text-[#161b26]">
+          <h2 className="font-display text-lg font-extrabold text-ssci-ink">
             Bank Latihan Ulang gagal dimuat
           </h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-[#525b6c]">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ssci-muted">
             Periksa koneksi internetmu, lalu coba lagi. Kartu latihanmu tetap tersimpan.
           </p>
-          <button
-            type="button"
-            onClick={fetchCards}
-            className="mt-5 rounded-md bg-[#c04954] px-4 py-2 text-sm font-semibold text-white hover:bg-[#a73a44]"
-          >
+          <Button className="mt-5" onClick={fetchCards}>
             Coba lagi
-          </button>
+          </Button>
         </div>
       ) : !activeCard ? (
-        <section className="rounded-xl border border-[#e4dfd8] bg-white p-8 text-center">
+        <section className="rounded-xl border border-ssci-border bg-white p-8 text-center">
           <Brain className="mx-auto h-10 w-10 text-emerald-600" />
-          <h2 className="mt-3 font-display text-lg font-extrabold text-[#161b26]">
+          <h2 className="mt-3 font-display text-lg font-extrabold text-ssci-ink">
             Bank Latihan Ulang Masih Kosong / Semua Tuntas!
           </h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-[#525b6c]">
+          <p className="mx-auto mt-1 max-w-md text-sm text-ssci-muted">
             Kartu akan otomatis muncul di sini saat ada soal taktik yang salah/pakai Hint
             atau saat kamu menganalisis partai yang memiliki Blunder (&gt;2 pion).
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             {onNavigate && (
               <>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("puzzles")}
-                  className="rounded-md bg-[#c04954] px-4 py-2 text-sm font-semibold text-white hover:bg-[#a73a44]"
-                >
+                <Button onClick={() => onNavigate("puzzles")}>
                   Latihan Puzzle Taktik
-                </button>
+                </Button>
                 <button
                   type="button"
                   onClick={() => onNavigate("review")}
-                  className="rounded-md border border-[#d8d2c9] bg-white px-4 py-2 text-sm font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+                  className="rounded-md border border-ssci-border-strong bg-white px-4 py-2 text-sm font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
                 >
                   Analisis Partai (PGN / Bot)
                 </button>
@@ -446,7 +439,7 @@ export function SrsReviewView({
       ) : (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,510px)_1fr]">
           {/* Active SRS Board */}
-          <div className="rounded-xl border border-[#e4dfd8] bg-white p-4">
+          <div className="rounded-xl border border-ssci-border bg-white p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span
@@ -460,14 +453,14 @@ export function SrsReviewView({
                     ? "Blunder Partaimu"
                     : "Puzzle Kurikulum"}
                 </span>
-                <span className="rounded bg-[#f1ede8] px-2 py-0.5 text-xs font-bold text-[#161b26]">
+                <span className="rounded bg-ssci-subtle-bg px-2 py-0.5 text-xs font-bold text-ssci-ink">
                   {STAGE_LABELS[activeCard.stage]}
                 </span>
                 <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
                   Streak Bersih: {activeCard.cleanStreak}/2
                 </span>
               </div>
-              <span className="text-xs font-semibold text-[#667085]">
+              <span className="text-xs font-semibold text-ssci-subtle">
                 {activeCard.theme === "blunder"
                   ? "Perbaikan Blunder"
                   : PUZZLE_THEME_LABELS[activeCard.theme as PuzzleTheme]?.id ??
@@ -475,7 +468,7 @@ export function SrsReviewView({
               </span>
             </div>
 
-            <p className="mb-3 text-sm font-bold text-[#161b26]">
+            <p className="mb-3 text-sm font-bold text-ssci-ink">
               {activeCard.sourceLabel}
             </p>
 
@@ -499,7 +492,7 @@ export function SrsReviewView({
                     ? "bg-emerald-50 text-emerald-900"
                     : feedback?.type === "err"
                     ? "bg-rose-50 text-rose-900"
-                    : "bg-[#faf8f5] text-[#161b26]"
+                    : "bg-ssci-canvas text-ssci-ink"
                 }`}
               >
                 {altCheck.checking ? ALTERNATIVE_MOVE_PENDING_TEXT : feedback?.text}
@@ -515,7 +508,7 @@ export function SrsReviewView({
                       onClick={() =>
                         setHintStage((s) => (s < 2 ? ((s + 1) as 1 | 2) : 2))
                       }
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[#d8d2c9] bg-white px-3 py-1.5 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
                     >
                       <Lightbulb className="h-3.5 w-3.5 text-amber-600" />
                       {hintStage === 0
@@ -532,7 +525,7 @@ export function SrsReviewView({
                         }
                       }}
                       disabled={!ttsEnabled}
-                      className="inline-flex items-center gap-1 rounded-md border border-[#d8d2c9] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#525b6c] hover:bg-[#f1ede8] disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ssci-muted hover:bg-ssci-subtle-bg disabled:opacity-50"
                     >
                       <Volume2 className="h-3.5 w-3.5" />
                       Bacakan Petunjuk
@@ -542,30 +535,28 @@ export function SrsReviewView({
                     <button
                       type="button"
                       onClick={() => void finalizeCard(retryReview.card, retryReview.clean, retryReview.hint)}
-                      className="rounded-md bg-[#a73a44] px-4 py-2 text-xs font-bold text-white"
+                      className="rounded-md bg-ssci-rose-hover px-4 py-2 text-xs font-bold text-white"
                     >
                       Coba Simpan Lagi
                     </button>
                 ) : (
-                    <button
-                      type="button"
+                    <Button
                       disabled={reviewSaving}
                       onClick={async () => {
                         await fetchCards();
                         setActiveCardId(null);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-[#c04954] px-4 py-2 text-xs font-bold text-white hover:bg-[#a73a44]"
                     >
                       Lanjut Kartu Berikutnya
                       <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
+                    </Button>
                 )}
               </div>
 
               <button
                 type="button"
                 onClick={() => resetBoardForCard(activeCard)}
-                className="inline-flex items-center gap-1 rounded-md border border-[#d8d2c9] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#525b6c] hover:bg-[#f1ede8]"
+                className="inline-flex items-center gap-1 rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ssci-muted hover:bg-ssci-subtle-bg"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Ulang Posisi
@@ -587,16 +578,16 @@ export function SrsReviewView({
               </div>
             )}
 
-            <section className="rounded-xl border border-[#e4dfd8] bg-white p-4">
+            <section className="rounded-xl border border-ssci-border bg-white p-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-sm font-bold text-[#161b26]">
+                <h3 className="font-display text-sm font-bold text-ssci-ink">
                   Antrean Latihan ({queue.length})
                 </h3>
                 {data && data.upcomingCards.length > 0 && data.dueCards.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setPracticeUpcoming((v) => !v)}
-                    className="text-xs font-semibold text-[#c04954] hover:underline"
+                    className="text-xs font-semibold text-ssci-rose hover:underline"
                   >
                     {practiceUpcoming ? "Hanya Jatuh Tempo" : "Tampilkan Semua"}
                   </button>
@@ -612,15 +603,15 @@ export function SrsReviewView({
                       onClick={() => setActiveCardId(c.id)}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors ${
                         activeCard.id === c.id
-                          ? "border-[#c04954] bg-[#fdf2f3]"
-                          : "border-[#eee9e2] bg-[#faf8f5] hover:bg-[#f1ede8]"
+                          ? "border-ssci-rose bg-ssci-rose-soft"
+                          : "border-ssci-border bg-ssci-canvas hover:bg-ssci-subtle-bg"
                       }`}
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-[#161b26]">
+                        <p className="truncate text-xs font-bold text-ssci-ink">
                           {c.sourceLabel}
                         </p>
-                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#667085]">
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ssci-subtle">
                           <CalendarClock className="h-3 w-3" />
                           {isDue
                             ? "Siap diulang sekarang"
@@ -630,7 +621,7 @@ export function SrsReviewView({
                               )}`}
                         </p>
                       </div>
-                      <span className="shrink-0 rounded bg-white px-2 py-0.5 text-xs font-bold text-[#525b6c] tabular-nums">
+                      <span className="shrink-0 rounded bg-white px-2 py-0.5 text-xs font-bold text-ssci-muted tabular-nums">
                         T{c.stage} · {c.cleanStreak}/2
                       </span>
                     </button>
@@ -640,15 +631,15 @@ export function SrsReviewView({
             </section>
 
             {/* Mastered Archive */}
-            <section className="rounded-xl border border-[#e4dfd8] bg-white p-4">
+            <section className="rounded-xl border border-ssci-border bg-white p-4">
               <div className="flex items-center gap-2">
                 <Award className="h-4 w-4 text-emerald-600" />
-                <h3 className="font-display text-sm font-bold text-[#161b26]">
+                <h3 className="font-display text-sm font-bold text-ssci-ink">
                   Arsip Mastered ({data?.masteredCards.length ?? 0})
                 </h3>
               </div>
               {!data || data.masteredCards.length === 0 ? (
-                <p className="mt-2 text-xs text-[#667085]">
+                <p className="mt-2 text-xs text-ssci-subtle">
                   Selesaikan kartu 2x berturut-turut tanpa Hint untuk memindahkannya ke
                   arsip Mastered.
                 </p>

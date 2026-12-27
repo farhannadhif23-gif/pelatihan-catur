@@ -1,8 +1,13 @@
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { AppShell, type StudentTab } from "@/components/AppShell";
 import { getServerSession } from "@/lib/auth";
 import { portalDestination } from "@/lib/portal-destination";
 import { buildWorkspaceSnapshotForSession } from "@/lib/workspace-snapshot";
+
+export const metadata: Metadata = {
+  title: "Portal Siswa",
+};
 
 export default async function LearnPage({
   searchParams,

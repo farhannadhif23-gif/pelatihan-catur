@@ -19,6 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { ChessBoard, PieceSvg } from "@/components/ChessBoard";
+import { Button } from "@/components/ui/Button";
 import {
   validatePuzzleFide,
   verifyPuzzleWithStockfishData,
@@ -700,13 +701,13 @@ export function AdminPuzzleBuilder({
       )}
 
       {/* External 1-Click Importers (Lichess, Chess.com & Offline Curated Catalog) */}
-      <div className="rounded-xl border border-[#e4dfd8] bg-white p-4">
+      <div className="rounded-xl border border-ssci-border bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-bold text-[#a4343f]">
+            <p className="text-sm font-bold text-ssci-rose-ink">
               Import Cepat (Lichess, Chess.com &amp; Katalog Kurasi)
             </p>
-            <p className="text-xs text-[#525b6c]">
+            <p className="text-xs text-ssci-muted">
               Ambil puzzle terverifikasi FIDE dengan 1 klik — otomatis konversi
               ke FEN &amp; urutan solusi UCI.
             </p>
@@ -719,31 +720,31 @@ export function AdminPuzzleBuilder({
               value={lichessIdInput}
               onChange={(e) => setLichessIdInput(e.target.value)}
               placeholder="ID Lichess (opsional)"
-              className="w-36 rounded-md border border-[#cfc8be] bg-[#faf8f5] px-2.5 py-1.5 text-xs text-[#161b26]"
+              className="w-36 rounded-md border border-ssci-border-strong bg-ssci-canvas px-2.5 py-1.5 text-xs text-ssci-ink"
             />
             <button
               type="button"
               disabled={importing}
               onClick={() => handleExternalImport("lichess")}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#cfc8be] bg-[#f7f4f0] px-3 py-1.5 text-xs font-semibold text-[#161b26] hover:bg-[#ebe5dd] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-ssci-border-strong bg-[var(--illust-f7f4f0)] px-3 py-1.5 text-xs font-semibold text-ssci-ink hover:bg-[var(--illust-ebe5dd)] disabled:opacity-50"
             >
-              <DownloadCloud className="h-3.5 w-3.5 text-[#c04954]" />
+              <DownloadCloud className="h-3.5 w-3.5 text-ssci-rose" />
               {lichessIdInput.trim() ? "Import Lichess ID" : "Lichess Daily"}
             </button>
             <button
               type="button"
               disabled={importing}
               onClick={() => handleExternalImport("chesscom")}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#cfc8be] bg-[#f7f4f0] px-3 py-1.5 text-xs font-semibold text-[#161b26] hover:bg-[#ebe5dd] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-ssci-border-strong bg-[var(--illust-f7f4f0)] px-3 py-1.5 text-xs font-semibold text-ssci-ink hover:bg-[var(--illust-ebe5dd)] disabled:opacity-50"
             >
-              <DownloadCloud className="h-3.5 w-3.5 text-[#176644]" />
+              <DownloadCloud className="h-3.5 w-3.5 text-ssci-success" />
               Chess.com Daily
             </button>
             <button
               type="button"
               disabled={importing}
               onClick={() => handleExternalImport("chesscom_random")}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#cfc8be] bg-[#f7f4f0] px-3 py-1.5 text-xs font-semibold text-[#161b26] hover:bg-[#ebe5dd] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-ssci-border-strong bg-[var(--illust-f7f4f0)] px-3 py-1.5 text-xs font-semibold text-ssci-ink hover:bg-[var(--illust-ebe5dd)] disabled:opacity-50"
             >
               Chess.com Random
             </button>
@@ -752,7 +753,7 @@ export function AdminPuzzleBuilder({
               onClick={() =>
                 catalogOpen ? setCatalogOpen(false) : handleOpenCatalog()
               }
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#161b26] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2a3245]"
+              className="inline-flex items-center gap-1.5 rounded-md bg-ssci-ink px-3 py-1.5 text-xs font-semibold text-white hover:bg-ssci-ink-hover"
             >
               <BookOpen className="h-3.5 w-3.5" />
               Katalog Kurasi
@@ -761,12 +762,12 @@ export function AdminPuzzleBuilder({
         </div>
 
         {catalogOpen && (
-          <div className="mt-4 border-t border-[#e4dfd8] pt-3">
+          <div className="mt-4 border-t border-ssci-border pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <label
                   htmlFor="builder-catalog-theme"
-                  className="text-xs font-semibold text-[#525b6c]"
+                  className="text-xs font-semibold text-ssci-muted"
                 >
                   Filter Tema:
                 </label>
@@ -777,7 +778,7 @@ export function AdminPuzzleBuilder({
                     setCatalogTheme(e.target.value);
                     handleOpenCatalog(e.target.value);
                   }}
-                  className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1 text-xs text-[#161b26]"
+                  className="rounded-md border border-ssci-border-strong bg-white px-2.5 py-1 text-xs text-ssci-ink"
                 >
                   <option value="all">Semua Tema</option>
                   {(Object.keys(PUZZLE_THEME_LABELS) as PuzzleTheme[]).map(
@@ -792,17 +793,17 @@ export function AdminPuzzleBuilder({
               <button
                 type="button"
                 onClick={() => setCatalogOpen(false)}
-                className="text-xs font-semibold text-[#667085] hover:text-[#161b26]"
+                className="text-xs font-semibold text-ssci-subtle hover:text-ssci-ink"
               >
                 Tutup Katalog
               </button>
             </div>
             {catalogLoading ? (
-              <p className="mt-3 text-xs text-[#667085]">
+              <p className="mt-3 text-xs text-ssci-subtle">
                 Memuat katalog kurasi terverifikasi...
               </p>
             ) : catalogItems.length === 0 ? (
-              <p className="mt-3 text-xs text-[#667085]">
+              <p className="mt-3 text-xs text-ssci-subtle">
                 Tidak ada soal katalog untuk tema ini.
               </p>
             ) : (
@@ -810,13 +811,13 @@ export function AdminPuzzleBuilder({
                 {catalogItems.map((item, idx) => (
                   <div
                     key={item.sourceId ?? `${item.title}-${idx}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-[#e4dfd8] bg-[#faf8f5] p-2.5 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-ssci-border bg-ssci-canvas p-2.5 text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-bold text-[#161b26]">
+                      <p className="truncate font-bold text-ssci-ink">
                         {item.title}
                       </p>
-                      <p className="text-xs text-[#667085] tabular-nums">
+                      <p className="text-xs text-ssci-subtle tabular-nums">
                         {PUZZLE_THEME_LABELS[item.theme].id} · ELO {item.rating}
                       </p>
                     </div>
@@ -830,7 +831,7 @@ export function AdminPuzzleBuilder({
                           text: `Dimuat dari Katalog Kurasi: "${item.title}". Klik Cek Stockfish lalu Publish!`,
                         });
                       }}
-                      className="shrink-0 rounded bg-[#c04954] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#a73a44]"
+                      className="shrink-0 rounded bg-ssci-rose px-2.5 py-1 text-xs font-semibold text-white hover:bg-ssci-rose-hover"
                     >
                       Muat
                     </button>
@@ -867,14 +868,14 @@ export function AdminPuzzleBuilder({
         <div className="space-y-3">
           {/* Mode Toggle */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex rounded-md border border-[#cfc8be] bg-white p-0.5">
+            <div className="flex rounded-md border border-ssci-border-strong bg-white p-0.5">
               <button
                 type="button"
                 onClick={() => setMode("setup")}
                 className={`rounded px-3 py-1.5 text-xs font-semibold ${
                   mode === "setup"
-                    ? "bg-[#c04954] text-white"
-                    : "text-[#525b6c] hover:text-[#161b26]"
+                    ? "bg-ssci-rose text-white"
+                    : "text-ssci-muted hover:text-ssci-ink"
                 }`}
               >
                 1. Susun Bidak
@@ -884,8 +885,8 @@ export function AdminPuzzleBuilder({
                 onClick={enterRecordMode}
                 className={`inline-flex items-center gap-1 rounded px-3 py-1.5 text-xs font-semibold ${
                   mode === "record"
-                    ? "bg-[#176644] text-white"
-                    : "text-[#525b6c] hover:text-[#161b26]"
+                    ? "bg-ssci-success text-white"
+                    : "text-ssci-muted hover:text-ssci-ink"
                 }`}
               >
                 <Play className="h-3 w-3 fill-current" />
@@ -898,7 +899,7 @@ export function AdminPuzzleBuilder({
               onClick={() =>
                 setOrientation((o) => (o === "white" ? "black" : "white"))
               }
-              className="inline-flex items-center gap-1 rounded-md border border-[#cfc8be] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+              className="inline-flex items-center gap-1 rounded-md border border-ssci-border-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
               title="Putar Papan"
             >
               <FlipVertical className="h-3.5 w-3.5" />
@@ -909,7 +910,7 @@ export function AdminPuzzleBuilder({
           {mode === "setup" ? (
             <div className="space-y-3">
               {/* Piece Palette */}
-              <div className="rounded-xl border border-[#e4dfd8] bg-white p-3">
+              <div className="rounded-xl border border-ssci-border bg-white p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap gap-1">
                     {WHITE_PIECES.map((type) => {
@@ -933,8 +934,8 @@ export function AdminPuzzleBuilder({
                           }
                           className={`flex h-9 w-9 items-center justify-center rounded-md border ${
                             active
-                              ? "border-[#c04954] bg-[#fdf2f3] shadow-[inset_0_0_0_1px_#c04954]"
-                              : "border-[#e4dfd8] bg-[#faf8f5] hover:bg-[#f0e4d2]"
+                              ? "border-ssci-rose bg-ssci-rose-soft shadow-[inset_0_0_0_1px_var(--illust-c04954)]"
+                              : "border-ssci-border bg-ssci-canvas hover:bg-ssci-warn-border"
                           }`}
                           title={`Taruh Bidak Putih (${type.toUpperCase()})`}
                           aria-label={`Taruh Bidak Putih ${type.toUpperCase()}`}
@@ -949,8 +950,8 @@ export function AdminPuzzleBuilder({
                     onClick={() => setSelectedTool({ kind: "eraser" })}
                     className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-semibold ${
                       selectedTool.kind === "eraser"
-                        ? "border-[#c04954] bg-[#c04954] text-white"
-                        : "border-[#cfc8be] bg-white text-[#525b6c]"
+                        ? "border-ssci-rose bg-ssci-rose text-white"
+                        : "border-ssci-border-strong bg-white text-ssci-muted"
                     }`}
                   >
                     <Eraser className="h-3.5 w-3.5" />
@@ -981,8 +982,8 @@ export function AdminPuzzleBuilder({
                           }
                           className={`flex h-9 w-9 items-center justify-center rounded-md border ${
                             active
-                              ? "border-[#c04954] bg-[#fdf2f3] shadow-[inset_0_0_0_1px_#c04954]"
-                              : "border-[#e4dfd8] bg-[#faf8f5] hover:bg-[#f0e4d2]"
+                              ? "border-ssci-rose bg-ssci-rose-soft shadow-[inset_0_0_0_1px_var(--illust-c04954)]"
+                              : "border-ssci-border bg-ssci-canvas hover:bg-ssci-warn-border"
                           }`}
                           title={`Taruh Bidak Hitam (${type})`}
                           aria-label={`Taruh Bidak Hitam ${type}`}
@@ -1001,7 +1002,7 @@ export function AdminPuzzleBuilder({
                           []
                         )
                       }
-                      className="rounded-md border border-[#cfc8be] bg-white px-2.5 py-1 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+                      className="rounded-md border border-ssci-border-strong bg-white px-2.5 py-1 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
                     >
                       Posisi Awal
                     </button>
@@ -1028,7 +1029,7 @@ export function AdminPuzzleBuilder({
               {/* Calibrated FIDE Free-Placement Board (a1 dark, h1 light) */}
               <div
                 onDragOver={(e) => e.preventDefault()}
-                className="relative aspect-square w-full max-w-[460px] rounded-xl border-2 border-[#2b2420] bg-[#2b2420] p-1 shadow-sm"
+                className="relative aspect-square w-full max-w-[460px] rounded-xl border-2 border-[var(--illust-2b2420)] bg-[var(--illust-2b2420)] p-1 shadow-sm"
               >
                 <div className="grid h-full w-full grid-cols-8 grid-rows-8 overflow-hidden rounded-lg">
                   {displayRanks.map((rank, rIdx) =>
@@ -1045,15 +1046,15 @@ export function AdminPuzzleBuilder({
                           onClick={() => handleSetupSquareClick(sq)}
                           onDragOver={(e) => e.preventDefault()}
                           onDrop={(e) => handleSetupDrop(sq, e)}
-                          className={`relative box-border flex items-center justify-center overflow-hidden p-0 focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-[#c04954] ${
-                            isLight ? "bg-[#f0e4d2]" : "bg-[#9c7252]"
+                          className={`relative box-border flex items-center justify-center overflow-hidden p-0 focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-ssci-rose ${
+                            isLight ? "bg-ssci-warn-border" : "bg-[var(--illust-9c7252)]"
                           }`}
                           aria-label={`Kotak Editor ${sq}`}
                         >
                           {fIdx === 0 && (
                             <span
                               className={`pointer-events-none absolute left-1 top-0.5 font-mono text-[10px] font-bold leading-none ${
-                                isLight ? "text-[#6e4e37]" : "text-[#f8efe3]"
+                                isLight ? "text-[var(--illust-6e4e37)]" : "text-[var(--illust-f8efe3)]"
                               }`}
                             >
                               {rank}
@@ -1062,7 +1063,7 @@ export function AdminPuzzleBuilder({
                           {rIdx === 7 && (
                             <span
                               className={`pointer-events-none absolute bottom-0.5 right-1 font-mono text-[10px] font-bold leading-none ${
-                                isLight ? "text-[#6e4e37]" : "text-[#f8efe3]"
+                                isLight ? "text-[var(--illust-6e4e37)]" : "text-[var(--illust-f8efe3)]"
                               }`}
                             >
                               {file}
@@ -1096,9 +1097,9 @@ export function AdminPuzzleBuilder({
               </div>
 
               {/* Side to Move + Explicit Castling Rights */}
-              <div className="space-y-2 rounded-lg border border-[#e4dfd8] bg-white px-3.5 py-2.5 text-xs">
+              <div className="space-y-2 rounded-lg border border-ssci-border bg-white px-3.5 py-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-[#161b26]">
+                  <span className="font-semibold text-ssci-ink">
                     Giliran Jalan Pertama:
                   </span>
                   <div className="flex gap-1.5">
@@ -1119,8 +1120,8 @@ export function AdminPuzzleBuilder({
                       }}
                       className={`rounded px-3 py-1 font-semibold ${
                         turn === "w"
-                          ? "bg-[#161b26] text-white"
-                          : "border border-[#cfc8be] bg-white text-[#525b6c]"
+                          ? "bg-ssci-ink text-white"
+                          : "border border-ssci-border-strong bg-white text-ssci-muted"
                       }`}
                     >
                       Putih Jalan
@@ -1142,8 +1143,8 @@ export function AdminPuzzleBuilder({
                       }}
                       className={`rounded px-3 py-1 font-semibold ${
                         turn === "b"
-                          ? "bg-[#161b26] text-white"
-                          : "border border-[#cfc8be] bg-white text-[#525b6c]"
+                          ? "bg-ssci-ink text-white"
+                          : "border border-ssci-border-strong bg-white text-ssci-muted"
                       }`}
                     >
                       Hitam Jalan
@@ -1151,8 +1152,8 @@ export function AdminPuzzleBuilder({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#eee9e2] pt-2">
-                  <span className="font-semibold text-[#525b6c]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ssci-border pt-2">
+                  <span className="font-semibold text-ssci-muted">
                     Hak Rokade &amp; En Passant:
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1165,8 +1166,8 @@ export function AdminPuzzleBuilder({
                           onClick={() => toggleCastlingFlag(flag)}
                           className={`rounded border px-2 py-0.5 font-mono text-xs font-bold ${
                             active
-                              ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
-                              : "border-[#cfc8be] bg-[#faf8f5] text-[#667085]"
+                              ? "border-ssci-rose bg-ssci-rose-soft text-ssci-rose-ink"
+                              : "border-ssci-border-strong bg-ssci-canvas text-ssci-subtle"
                           }`}
                         >
                           {flag}
@@ -1191,7 +1192,7 @@ export function AdminPuzzleBuilder({
                         setFenInput(nf);
                         setRecordBoardFen(nf);
                       }}
-                      className="w-12 rounded border border-[#cfc8be] bg-[#faf8f5] px-1.5 py-0.5 text-center font-mono text-xs text-[#161b26]"
+                      className="w-12 rounded border border-ssci-border-strong bg-ssci-canvas px-1.5 py-0.5 text-center font-mono text-xs text-ssci-ink"
                       title="En passant (misal e6 atau -)"
                     />
                   </div>
@@ -1208,12 +1209,12 @@ export function AdminPuzzleBuilder({
                 onMove={handleRecordMove}
                 sizeClass="w-full max-w-[460px]"
               />
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e4dfd8] bg-white p-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ssci-border bg-white p-3 text-xs">
                 <div>
-                  <span className="font-semibold text-[#161b26]">
+                  <span className="font-semibold text-ssci-ink">
                     Solusi Terekam ({fideResult.sanMoves.length}):
                   </span>
-                  <p className="mt-0.5 font-mono font-bold text-[#176644]">
+                  <p className="mt-0.5 font-mono font-bold text-ssci-success">
                     {fideResult.sanMoves.length > 0
                       ? fideResult.sanMoves.join(" → ")
                       : "Mainkan langkah solusi di papan..."}
@@ -1224,7 +1225,7 @@ export function AdminPuzzleBuilder({
                     type="button"
                     onClick={handleUndoRecordedMove}
                     disabled={recordedMoves.length === 0}
-                    className="inline-flex items-center gap-1 rounded border border-[#cfc8be] bg-white px-2.5 py-1 text-xs font-semibold text-[#161b26] disabled:opacity-40"
+                    className="inline-flex items-center gap-1 rounded border border-ssci-border-strong bg-white px-2.5 py-1 text-xs font-semibold text-ssci-ink disabled:opacity-40"
                   >
                     <Undo2 className="h-3.5 w-3.5" />
                     Undo
@@ -1247,10 +1248,10 @@ export function AdminPuzzleBuilder({
           )}
 
           {/* 2-Layer Verification Panel */}
-          <div className="space-y-3 rounded-xl border border-[#e4dfd8] bg-white p-4">
+          <div className="space-y-3 rounded-xl border border-ssci-border bg-white p-4">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#161b26]">
-                <ShieldCheck className="h-4 w-4 text-[#c04954]" />
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ssci-ink">
+                <ShieldCheck className="h-4 w-4 text-ssci-rose" />
                 Verifikasi 2 Lapis (Anti-Puzzle Salah)
               </span>
               <span
@@ -1276,30 +1277,30 @@ export function AdminPuzzleBuilder({
                     <span
                       className={
                         chk.passed
-                          ? "font-medium text-[#161b26]"
+                          ? "font-medium text-ssci-ink"
                           : "font-semibold text-rose-800"
                       }
                     >
                       {chk.label}
                     </span>
                     {chk.detail && (
-                      <p className="text-xs text-[#667085]">{chk.detail}</p>
+                      <p className="text-xs text-ssci-subtle">{chk.detail}</p>
                     )}
                   </div>
                 </li>
               ))}
             </ul>
 
-            <div className="border-t border-[#e4dfd8] pt-3">
+            <div className="border-t border-ssci-border pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#161b26]">
+                <span className="text-xs font-semibold text-ssci-ink">
                   Lapis 2 — Cek Taktis Stockfish WASM:
                 </span>
                 <button
                   type="button"
                   disabled={!fideResult.valid || checkingEngine}
                   onClick={runStockfishCheck}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#161b26] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2b3344] disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-ssci-ink px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--illust-2b3344)] disabled:opacity-40"
                 >
                   <Cpu className="h-3.5 w-3.5 text-amber-300" />
                   {checkingEngine
@@ -1327,15 +1328,15 @@ export function AdminPuzzleBuilder({
         {/* Right: Metadata, FEN/PGN & Publish Form */}
         <form
           onSubmit={handlePublish}
-          className="space-y-4 rounded-xl border border-[#e4dfd8] bg-white p-5"
+          className="space-y-4 rounded-xl border border-ssci-border bg-white p-5"
         >
           <div>
-            <h3 className="font-display text-lg font-extrabold text-[#161b26]">
+            <h3 className="font-display text-lg font-extrabold text-ssci-ink">
               {editingPuzzle
                 ? "Edit Metadata & Solusi Puzzle"
                 : "Metadata & Konten Edukasi Puzzle"}
             </h3>
-            <p className="text-xs text-[#667085]">
+            <p className="text-xs text-ssci-subtle">
               Sumber aktif: <strong>{sourceTag}</strong>
               {sourceId ? ` (${sourceId})` : ""}
             </p>
@@ -1345,7 +1346,7 @@ export function AdminPuzzleBuilder({
             <div>
               <label
                 htmlFor="builder-title"
-                className="mb-1 block text-xs font-semibold text-[#161b26]"
+                className="mb-1 block text-xs font-semibold text-ssci-ink"
               >
                 Judul Puzzle
               </label>
@@ -1355,13 +1356,13 @@ export function AdminPuzzleBuilder({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
-                className="w-full rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3 py-2 text-xs font-medium text-[#161b26]"
+                className="w-full rounded-md border border-ssci-border-strong bg-ssci-canvas px-3 py-2 text-xs font-medium text-ssci-ink"
               />
             </div>
             <div>
               <label
                 htmlFor="builder-theme"
-                className="mb-1 block text-xs font-semibold text-[#161b26]"
+                className="mb-1 block text-xs font-semibold text-ssci-ink"
               >
                 Kategori / Tema Taktik
               </label>
@@ -1369,7 +1370,7 @@ export function AdminPuzzleBuilder({
                 id="builder-theme"
                 value={theme}
                 onChange={(e) => setTheme(e.target.value as PuzzleTheme)}
-                className="w-full rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3 py-2 text-xs font-medium text-[#161b26]"
+                className="w-full rounded-md border border-ssci-border-strong bg-ssci-canvas px-3 py-2 text-xs font-medium text-ssci-ink"
               >
                 {(Object.keys(PUZZLE_THEME_LABELS) as PuzzleTheme[]).map(
                   (t) => (
@@ -1386,7 +1387,7 @@ export function AdminPuzzleBuilder({
             <div>
               <label
                 htmlFor="builder-difficulty"
-                className="mb-1 block text-xs font-semibold text-[#161b26]"
+                className="mb-1 block text-xs font-semibold text-ssci-ink"
               >
                 Tingkat Kesulitan
               </label>
@@ -1398,7 +1399,7 @@ export function AdminPuzzleBuilder({
                     e.target.value as "Pemula" | "Dasar" | "Menengah" | "Mahir"
                   )
                 }
-                className="w-full rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3 py-2 text-xs font-medium text-[#161b26]"
+                className="w-full rounded-md border border-ssci-border-strong bg-ssci-canvas px-3 py-2 text-xs font-medium text-ssci-ink"
               >
                 <option value="Pemula">Pemula</option>
                 <option value="Dasar">Dasar</option>
@@ -1409,7 +1410,7 @@ export function AdminPuzzleBuilder({
             <div>
               <label
                 htmlFor="builder-rating"
-                className="mb-1 block text-xs font-semibold text-[#161b26]"
+                className="mb-1 block text-xs font-semibold text-ssci-ink"
               >
                 Estimasi Rating ELO
               </label>
@@ -1420,13 +1421,13 @@ export function AdminPuzzleBuilder({
                 max={2500}
                 value={rating}
                 onChange={(e) => setRating(Number(e.target.value))}
-                className="w-full rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3 py-2 text-xs font-medium text-[#161b26] tabular-nums"
+                className="w-full rounded-md border border-ssci-border-strong bg-ssci-canvas px-3 py-2 text-xs font-medium text-ssci-ink tabular-nums"
               />
             </div>
             <div>
               <label
                 htmlFor="builder-status"
-                className="mb-1 block text-xs font-semibold text-[#161b26]"
+                className="mb-1 block text-xs font-semibold text-ssci-ink"
               >
                 Status Publikasi
               </label>
@@ -1438,7 +1439,7 @@ export function AdminPuzzleBuilder({
                     e.target.value as "published" | "draft" | "needs_review"
                   )
                 }
-                className="w-full rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3 py-2 text-xs font-medium text-[#161b26]"
+                className="w-full rounded-md border border-ssci-border-strong bg-ssci-canvas px-3 py-2 text-xs font-medium text-ssci-ink"
               >
                 <option value="published">Published (Tampil ke Siswa)</option>
                 <option value="draft">Draft</option>
@@ -1451,7 +1452,7 @@ export function AdminPuzzleBuilder({
           <div>
             <label
               htmlFor="builder-fen"
-              className="mb-1 block text-xs font-semibold text-[#161b26]"
+              className="mb-1 block text-xs font-semibold text-ssci-ink"
             >
               FEN Posisi Awal (Auto-Sinkron dengan Papan, Rokade &amp; En Passant)
             </label>
@@ -1470,7 +1471,7 @@ export function AdminPuzzleBuilder({
                   }
                 }
               }}
-              className="w-full rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3 py-2 font-mono text-xs text-[#161b26]"
+              className="w-full rounded-md border border-ssci-border-strong bg-ssci-canvas px-3 py-2 font-mono text-xs text-ssci-ink"
             />
           </div>
 
@@ -1478,7 +1479,7 @@ export function AdminPuzzleBuilder({
           <div>
             <label
               htmlFor="builder-pgn"
-              className="mb-1 block text-xs font-semibold text-[#161b26]"
+              className="mb-1 block text-xs font-semibold text-ssci-ink"
             >
               Atau Tempel PGN Manual (Mendukung header [FEN])
             </label>
@@ -1489,12 +1490,12 @@ export function AdminPuzzleBuilder({
                 value={pgnInput}
                 onChange={(e) => setPgnInput(e.target.value)}
                 placeholder="1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#"
-                className="flex-1 rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3 py-2 text-xs text-[#161b26]"
+                className="flex-1 rounded-md border border-ssci-border-strong bg-ssci-canvas px-3 py-2 text-xs text-ssci-ink"
               />
               <button
                 type="button"
                 onClick={handleImportPgn}
-                className="rounded-md border border-[#cfc8be] bg-[#f7f4f0] px-3 py-2 text-xs font-semibold text-[#161b26] hover:bg-[#ebe5dd]"
+                className="rounded-md border border-ssci-border-strong bg-[var(--illust-f7f4f0)] px-3 py-2 text-xs font-semibold text-ssci-ink hover:bg-[var(--illust-ebe5dd)]"
               >
                 Muat PGN
               </button>
@@ -1504,7 +1505,7 @@ export function AdminPuzzleBuilder({
           <div>
             <label
               htmlFor="builder-hint"
-              className="mb-1 block text-xs font-semibold text-[#161b26]"
+              className="mb-1 block text-xs font-semibold text-ssci-ink"
             >
               Teks Hint Tahap 1 (Opsional — otomatis dibuat jika kosong)
             </label>
@@ -1514,14 +1515,14 @@ export function AdminPuzzleBuilder({
               value={hintText}
               onChange={(e) => setHintText(e.target.value)}
               placeholder="Misal: Perhatikan Pion di d4 yang bisa menggarpu dua perwira!"
-              className="w-full rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3 py-2 text-xs text-[#161b26]"
+              className="w-full rounded-md border border-ssci-border-strong bg-ssci-canvas px-3 py-2 text-xs text-ssci-ink"
             />
           </div>
 
           <div>
             <label
               htmlFor="builder-explanation"
-              className="mb-1 block text-xs font-semibold text-[#161b26]"
+              className="mb-1 block text-xs font-semibold text-ssci-ink"
             >
               Penjelasan Singkat Solusi (Ditampilkan Setelah Siswa Selesai)
             </label>
@@ -1530,14 +1531,14 @@ export function AdminPuzzleBuilder({
               rows={2}
               value={explanationText}
               onChange={(e) => setExplanationText(e.target.value)}
-              className="w-full rounded-md border border-[#cfc8be] bg-[#faf8f5] px-3 py-2 text-xs text-[#161b26]"
+              className="w-full rounded-md border border-ssci-border-strong bg-ssci-canvas px-3 py-2 text-xs text-ssci-ink"
             />
           </div>
 
-          <button
+          <Button
             type="submit"
             disabled={!fideResult.valid || checkingEngine}
-            className="w-full rounded-lg bg-[#c04954] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#a63d47] disabled:cursor-not-allowed disabled:opacity-45"
+            className="w-full"
           >
             {!fideResult.valid
               ? "Terkunci — Loloskan Validasi FIDE (Lapis 1) Dulu"
@@ -1548,7 +1549,7 @@ export function AdminPuzzleBuilder({
               : status === "published"
               ? "Verifikasi & Publish Puzzle ke Siswa"
               : "Simpan sebagai Draft / Needs Review"}
-          </button>
+          </Button>
         </form>
       </div>
     </div>

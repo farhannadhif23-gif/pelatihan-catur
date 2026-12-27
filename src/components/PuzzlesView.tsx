@@ -20,6 +20,7 @@ import {
   Zap,
 } from "lucide-react";
 import { ChessBoard } from "@/components/ChessBoard";
+import { Button } from "@/components/ui/Button";
 import { PipoMascot } from "@/components/PipoMascot";
 import {
   ALTERNATIVE_MOVE_PENDING_TEXT,
@@ -816,34 +817,35 @@ export function PuzzlesView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 border-b border-[#e4dfd8] pb-5 md:flex-row md:items-end md:justify-between">
+      <div className="flex flex-col gap-4 border-b border-ssci-border pb-5 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#161b26] sm:text-3xl">
+          <h1 className="font-display text-2xl font-extrabold text-ssci-ink sm:text-3xl">
             Latihan Taktik
           </h1>
-          <p className="mt-1 text-sm text-[#525b6c]">
+          <p className="mt-1 text-sm text-ssci-muted">
             Bank soal terverifikasi FIDE &amp; Stockfish dari kurikulum SSCI, Lichess CC0, dan Chess.com.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3 py-2 text-xs font-semibold text-[#a4343f] tabular-nums">
-            <Flame className="h-3.5 w-3.5 fill-[#c04954] text-[#c04954]" />
+          <div className="inline-flex items-center gap-1.5 rounded-md border border-ssci-rose-border bg-ssci-rose-soft px-3 py-2 text-xs font-semibold text-ssci-rose-ink tabular-nums">
+            <Flame className="h-3.5 w-3.5 fill-ssci-rose text-ssci-rose" />
             Streak: <strong>{activeStudent.streak} hari</strong>
           </div>
-          <div className="inline-flex items-center gap-1 rounded-md border border-[#e4dfd8] bg-white px-3 py-2 text-xs font-semibold text-[#525b6c] tabular-nums">
+          <div className="inline-flex items-center gap-1 rounded-md border border-ssci-border bg-white px-3 py-2 text-xs font-semibold text-ssci-muted tabular-nums">
             <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
             <strong>{totalStarsEarned}</strong> Bintang
           </div>
-          <div className="rounded-md border border-[#e4dfd8] bg-white px-3 py-2 text-xs font-semibold text-[#525b6c] tabular-nums">
+          <div className="rounded-md border border-ssci-border bg-white px-3 py-2 text-xs font-semibold text-ssci-muted tabular-nums">
             Rating:{" "}
-            <span className="ml-0.5 font-mono text-sm font-bold text-[#a4343f]">
+            <span className="ml-0.5 font-mono text-sm font-bold text-ssci-rose-ink">
               {activeStudent.puzzleRating}
             </span>
           </div>
-          <div className="flex rounded-md border border-[#cfc8be] bg-white p-0.5">
+          <div className="flex rounded-md border border-ssci-border-strong bg-white p-0.5">
             <button
               type="button"
+              aria-pressed={mode === "rated"}
               onClick={() => {
                 stopRushTimer();
                 setRushRunning(false);
@@ -858,16 +860,17 @@ export function PuzzlesView({
                   setRecentAdaptiveIds([picked.id]);
                 }
               }}
-              className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`min-h-11 min-w-11 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
                 mode === "rated"
-                  ? "bg-[#c04954] text-white"
-                  : "text-[#525b6c] hover:text-[#161b26]"
+                  ? "bg-ssci-rose text-white"
+                  : "text-ssci-muted hover:text-ssci-ink"
               }`}
             >
               Adaptif
             </button>
             <button
               type="button"
+              aria-pressed={mode === "theme"}
               onClick={() => {
                 stopRushTimer();
                 setRushRunning(false);
@@ -875,16 +878,17 @@ export function PuzzlesView({
                 setMode("theme");
                 setThemeIndex(0);
               }}
-              className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`min-h-11 min-w-11 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
                 mode === "theme"
-                  ? "bg-[#c04954] text-white"
-                  : "text-[#525b6c] hover:text-[#161b26]"
+                  ? "bg-ssci-rose text-white"
+                  : "text-ssci-muted hover:text-ssci-ink"
               }`}
             >
               Pilih Tema
             </button>
             <button
               type="button"
+              aria-pressed={mode === "rush"}
               onClick={() => {
                 stopRushTimer();
                 setRushRunning(false);
@@ -894,10 +898,10 @@ export function PuzzlesView({
                 setRushLives(RUSH_MAX_LIVES);
                 setRushScore(0);
               }}
-              className={`inline-flex items-center gap-1 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-11 min-w-11 items-center gap-1 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
                 mode === "rush"
-                  ? "bg-[#c04954] text-white"
-                  : "text-[#525b6c] hover:text-[#161b26]"
+                  ? "bg-ssci-rose text-white"
+                  : "text-ssci-muted hover:text-ssci-ink"
               }`}
             >
               <Zap className="h-3.5 w-3.5" />
@@ -909,10 +913,10 @@ export function PuzzlesView({
 
       {/* Mode 2: Theme, Difficulty & Status Filter Strip */}
       {mode === "theme" && (
-        <div className="space-y-3 rounded-xl border border-[#e4dfd8] bg-white p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#eee9e2] pb-3">
+        <div className="space-y-3 rounded-xl border border-ssci-border bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-ssci-border pb-3">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-semibold text-[#667085]">
+              <span className="mr-1 text-xs font-semibold text-ssci-subtle">
                 Level:
               </span>
               {(["all", "Pemula", "Dasar", "Menengah", "Mahir"] as const).map(
@@ -926,8 +930,8 @@ export function PuzzlesView({
                     }}
                     className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
                       difficultyFilter === lvl
-                        ? "border-[#161b26] bg-[#161b26] text-white"
-                        : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8]"
+                        ? "border-ssci-ink bg-ssci-ink text-white"
+                        : "border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg"
                     }`}
                   >
                     {lvl === "all" ? "Semua Level" : lvl}
@@ -937,7 +941,7 @@ export function PuzzlesView({
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-semibold text-[#667085]">
+              <span className="mr-1 text-xs font-semibold text-ssci-subtle">
                 Status:
               </span>
               {(
@@ -956,8 +960,8 @@ export function PuzzlesView({
                   }}
                   className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
                     statusFilter === st.id
-                      ? "border-[#c04954] bg-[#fdf2f3] text-[#a4343f]"
-                      : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8]"
+                      ? "border-ssci-rose bg-ssci-rose-soft text-ssci-rose-ink"
+                      : "border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg"
                   }`}
                 >
                   {st.label}
@@ -975,8 +979,8 @@ export function PuzzlesView({
               }}
               className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 selectedTheme === "all"
-                  ? "border-[#c04954] bg-[#c04954] text-white"
-                  : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                  ? "border-ssci-rose bg-ssci-rose text-white"
+                  : "border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
               }`}
             >
               Semua Tema ({pool.length})
@@ -994,8 +998,8 @@ export function PuzzlesView({
                   }}
                   className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
                     selectedTheme === t
-                      ? "border-[#c04954] bg-[#c04954] text-white"
-                      : "border-[#cfc8be] bg-white text-[#525b6c] hover:bg-[#f1ede8] hover:text-[#161b26]"
+                      ? "border-ssci-rose bg-ssci-rose text-white"
+                      : "border-ssci-border-strong bg-white text-ssci-muted hover:bg-ssci-subtle-bg hover:text-ssci-ink"
                   }`}
                 >
                   {PUZZLE_THEME_LABELS[t].id} ({count})
@@ -1008,19 +1012,19 @@ export function PuzzlesView({
 
       {/* Mode 3: Puzzle Rush Status Banner */}
       {mode === "rush" && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e4dfd8] bg-white px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ssci-border bg-white px-5 py-3.5">
           <div className="flex flex-wrap items-center gap-4">
-            <div className="inline-flex items-center gap-1.5 font-mono text-lg font-extrabold tabular-nums text-[#161b26]">
+            <div className="inline-flex items-center gap-1.5 font-mono text-lg font-extrabold tabular-nums text-ssci-ink">
               <Timer
                 className={`h-4 w-4 ${
                   rushRunning && rushTimeLeft <= 20
-                    ? "text-[#c04954]"
-                    : "text-[#525b6c]"
+                    ? "text-ssci-rose"
+                    : "text-ssci-muted"
                 }`}
               />
               <span
                 className={
-                  rushRunning && rushTimeLeft <= 20 ? "text-[#a4343f]" : ""
+                  rushRunning && rushTimeLeft <= 20 ? "text-ssci-rose-ink" : ""
                 }
               >
                 {formatRushClock(rushTimeLeft)}
@@ -1035,38 +1039,38 @@ export function PuzzlesView({
                   key={n}
                   className={`h-4 w-4 ${
                     n <= rushLives
-                      ? "fill-[#c04954] text-[#c04954]"
-                      : "text-[#d4cfc7]"
+                      ? "fill-ssci-rose text-ssci-rose"
+                      : "text-[var(--illust-d4cfc7)]"
                   }`}
                 />
               ))}
             </div>
-            <div className="text-xs font-semibold text-[#525b6c] tabular-nums">
+            <div className="text-xs font-semibold text-ssci-muted tabular-nums">
               Skor:{" "}
-              <strong className="font-mono text-base text-[#161b26]">
+              <strong className="font-mono text-base text-ssci-ink">
                 {rushScore}
               </strong>
             </div>
-            <div className="inline-flex items-center gap-1 rounded-md bg-[#faf8f5] px-2.5 py-1 text-xs font-semibold text-[#525b6c] tabular-nums">
+            <div
+              role="img"
+              aria-label={queueCounterLabel}
+              className="inline-flex items-center gap-1 rounded-md bg-ssci-canvas px-2.5 py-1 text-xs font-semibold text-ssci-muted tabular-nums"
+            >
               <Trophy className="h-3.5 w-3.5 text-amber-600" />
               Rekor: {activeStudent.puzzleRushBest ?? 0}
             </div>
           </div>
 
           {!rushRunning ? (
-            <button
-              type="button"
-              onClick={startPuzzleRush}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#c04954] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#a73a44]"
-            >
+            <Button onClick={startPuzzleRush}>
               <Play className="h-3.5 w-3.5" />
               {rushDone ? "Main Rush Lagi" : "Mulai Puzzle Rush (3 Menit)"}
-            </button>
+            </Button>
           ) : (
             <button
               type="button"
               onClick={() => finishRush(rushScoreRef.current, "manual")}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3.5 py-2 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
             >
               Akhiri &amp; Simpan Skor
             </button>
@@ -1076,12 +1080,12 @@ export function PuzzlesView({
 
       {/* Empty Queue Guard */}
       {!currentPuzzle ? (
-        <div className="rounded-xl border border-[#e4dfd8] bg-white p-10 text-center">
-          <Target className="mx-auto h-10 w-10 text-[#a4343f]" />
-          <h2 className="mt-3 font-display text-lg font-bold text-[#161b26]">
+        <div className="rounded-xl border border-ssci-border bg-white p-10 text-center">
+          <Target className="mx-auto h-10 w-10 text-ssci-rose-ink" />
+          <h2 className="mt-3 font-display text-lg font-bold text-ssci-ink">
             Belum ada puzzle aktif pada filter ini
           </h2>
-          <p className="mt-1 text-sm text-[#525b6c]">
+          <p className="mt-1 text-sm text-ssci-muted">
             Pilih tema lain atau hubungi Coach / Admin SSCI untuk menerbitkan soal baru di Puzzle Builder.
           </p>
           <button
@@ -1093,7 +1097,7 @@ export function PuzzlesView({
               setStatusFilter("all");
               setThemeIndex(0);
             }}
-            className="mt-4 rounded-md bg-[#c04954] px-4 py-2 text-xs font-semibold text-white hover:bg-[#a73a44]"
+            className="mt-4 rounded-md bg-ssci-rose px-4 py-2 text-xs font-semibold text-white hover:bg-ssci-rose-hover"
           >
             Reset Semua Filter
           </button>
@@ -1120,16 +1124,16 @@ export function PuzzlesView({
           </div>
 
           <div className="space-y-4">
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+            <div className="rounded-xl border border-ssci-border bg-white p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   {showThemeBadge ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#f3cfd3] bg-[#fdf2f3] px-2.5 py-0.5 text-xs font-semibold text-[#a4343f]">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-ssci-rose-border bg-ssci-rose-soft px-2.5 py-0.5 text-xs font-semibold text-ssci-rose-ink">
                       <Target className="h-3.5 w-3.5" />
                       {PUZZLE_THEME_LABELS[currentPuzzle.theme].id}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#e4dfd8] bg-[#faf8f5] px-2.5 py-0.5 text-xs font-semibold text-[#525b6c]">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-ssci-border bg-ssci-canvas px-2.5 py-0.5 text-xs font-semibold text-ssci-muted">
                       <Target className="h-3.5 w-3.5" />
                       Tema Tersembunyi (Tanpa Spoiler)
                     </span>
@@ -1137,7 +1141,7 @@ export function PuzzlesView({
                   <span className="notation-chip">
                     ELO {currentPuzzle.rating}
                   </span>
-                  <span className="text-xs text-[#667085]">
+                  <span className="text-xs text-ssci-subtle">
                     {currentPuzzle.source === "ssci_custom"
                       ? "Kurikulum SSCI"
                       : currentPuzzle.source === "chesscom"
@@ -1145,7 +1149,7 @@ export function PuzzlesView({
                       : "Lichess CC0"}
                   </span>
                 </div>
-                <span className="font-mono text-xs text-[#667085] tabular-nums">
+                <span className="font-mono text-xs text-ssci-subtle tabular-nums">
                   {queueCounterLabel}
                 </span>
               </div>
@@ -1153,7 +1157,7 @@ export function PuzzlesView({
               <div className="mt-4 flex items-start gap-3.5">
                 <PipoMascot mood={mood} size={58} className="shrink-0" />
                 <div className="flex-1">
-                  <h2 className="font-display text-lg font-bold text-[#161b26]">
+                  <h2 className="font-display text-lg font-bold text-ssci-ink">
                     {showThemeBadge
                       ? currentPuzzle.title
                       : `Tantangan Taktik · Giliran ${
@@ -1162,7 +1166,7 @@ export function PuzzlesView({
                             : "Hitam"
                         }`}
                   </h2>
-                  <p role="status" className="mt-1 text-sm leading-relaxed text-[#525b6c]">
+                  <p role="status" className="mt-1 text-sm leading-relaxed text-ssci-muted">
                     {mode === "rush" && !rushRunning && !rushDone
                       ? "Pecahkan sebanyak mungkin puzzle dari mudah ke sulit dalam 3 menit. Maksimal 3 kesalahan tanpa Hint!"
                       : altCheck.checking
@@ -1173,7 +1177,7 @@ export function PuzzlesView({
                   {wrongMoveState && status === "playing" && mode !== "rush" && (
                     <div
                       role="alert"
-                      className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[#fecdca] bg-[#fef3f2] px-3.5 py-2.5 text-xs font-semibold text-[#b42318]"
+                      className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-ssci-danger-border bg-ssci-danger-soft px-3.5 py-2.5 text-xs font-semibold text-ssci-danger"
                     >
                       <span className="inline-flex items-center gap-1.5">
                         <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -1186,7 +1190,7 @@ export function PuzzlesView({
                       <button
                         type="button"
                         onClick={handleUndoWrongMove}
-                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-[#c04954] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#a73a44]"
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-ssci-rose px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-ssci-rose-hover"
                       >
                         <Undo2 className="h-3.5 w-3.5" />
                         Undo Langkah
@@ -1207,12 +1211,12 @@ export function PuzzlesView({
                             className={`h-5 w-5 ${
                               n <= earnedStars
                                 ? "fill-amber-400 text-amber-500"
-                                : "fill-transparent text-[#d4cfc7]"
+                                : "fill-transparent text-[var(--illust-d4cfc7)]"
                             }`}
                           />
                         ))}
                       </div>
-                      <span className="inline-flex items-center gap-1.5 rounded-md border border-[#bfe6d2] bg-[#edf8f2] px-3 py-1 text-xs font-semibold text-[#176644] tabular-nums">
+                      <span className="inline-flex items-center gap-1.5 rounded-md border border-ssci-success-border bg-ssci-success-soft px-3 py-1 text-xs font-semibold text-ssci-success tabular-nums">
                         <CheckCircle2 className="h-4 w-4" />
                         {earnedStars === 3
                           ? "Sempurna! +14 Rating · +15 XP"
@@ -1226,7 +1230,7 @@ export function PuzzlesView({
                   {status === "failed" &&
                     mode !== "rush" &&
                     ratingDeltaToast !== null && (
-                      <div className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3 py-1 text-xs font-semibold text-[#a4343f] tabular-nums">
+                      <div className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-ssci-rose-border bg-ssci-rose-soft px-3 py-1 text-xs font-semibold text-ssci-rose-ink tabular-nums">
                         Rating {ratingDeltaToast} · +2 XP latihan
                       </div>
                     )}
@@ -1234,14 +1238,14 @@ export function PuzzlesView({
               </div>
 
               {mode !== "rush" && (
-                <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#e4dfd8] pt-4">
+                <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-ssci-border pt-4">
                   {status === "playing" ? (
                     <>
                       {wrongMoveState && (
                         <button
                           type="button"
                           onClick={handleUndoWrongMove}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#c04954] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#a73a44]"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-ssci-rose px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-ssci-rose-hover"
                         >
                           <Undo2 className="h-4 w-4" />
                           Undo
@@ -1251,7 +1255,7 @@ export function PuzzlesView({
                         type="button"
                         onClick={handleProgressiveHint}
                         disabled={waitingOpp || Boolean(wrongMoveState)}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#f3cfd3] bg-[#fdf2f3] px-3.5 py-2 text-xs font-semibold text-[#a4343f] transition-colors hover:bg-[#f9e1e4] disabled:opacity-50"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-ssci-rose-border bg-ssci-rose-soft px-3.5 py-2 text-xs font-semibold text-ssci-rose-ink transition-colors hover:bg-ssci-rose-soft disabled:opacity-50"
                       >
                         <Lightbulb className="h-4 w-4" />
                         {hintButtonLabel}
@@ -1260,12 +1264,12 @@ export function PuzzlesView({
                         type="button"
                         onClick={revealSolution}
                         disabled={waitingOpp}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#525b6c] transition-colors hover:bg-[#f1ede8] disabled:opacity-50"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3.5 py-2 text-xs font-semibold text-ssci-muted transition-colors hover:bg-ssci-subtle-bg disabled:opacity-50"
                       >
                         <Eye className="h-4 w-4" />
                         Lihat Solusi
                       </button>
-                      <span className="ml-auto text-xs font-medium text-[#667085] tabular-nums">
+                      <span className="ml-auto text-xs font-medium text-ssci-subtle tabular-nums">
                         Salah: {wrongAttempts} · Hint: {hintsUsedTotal}
                       </span>
                     </>
@@ -1277,7 +1281,7 @@ export function PuzzlesView({
                           resetBoardForPuzzle(currentPuzzle, mode);
                           setFeedback("Coba pecahkan lagi tanpa bantuan!");
                         }}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] transition-colors hover:bg-[#f1ede8]"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-3.5 py-2 text-xs font-semibold text-ssci-ink transition-colors hover:bg-ssci-subtle-bg"
                       >
                         <RotateCcw className="h-4 w-4" />
                         Ulangi Puzzle
@@ -1285,7 +1289,7 @@ export function PuzzlesView({
                       <button
                         type="button"
                         onClick={advanceNextPuzzle}
-                        className="ml-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-[#c04954] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#a73a44]"
+                        className="ml-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-ssci-rose px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-ssci-rose-hover"
                       >
                         Puzzle Berikutnya
                         <ArrowRight className="h-4 w-4" />
@@ -1297,12 +1301,12 @@ export function PuzzlesView({
             </div>
 
             {/* Progress Bar per Kategori Taktik */}
-            <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">
+            <div className="rounded-xl border border-ssci-border bg-white p-5">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-[#161b26]">
+                <h3 className="text-sm font-bold text-ssci-ink">
                   Progress per Kategori Taktik
                 </h3>
-                <span className="font-mono text-xs text-[#667085] tabular-nums">
+                <span className="font-mono text-xs text-ssci-subtle tabular-nums">
                   {activeStudent.solvedPuzzleIds.length} / {pool.length} selesai
                 </span>
               </div>
@@ -1327,17 +1331,17 @@ export function PuzzlesView({
                         setSelectedTheme(th);
                         setThemeIndex(0);
                       }}
-                      className="rounded-lg border border-[#e4dfd8] bg-[#faf8f5] p-3 text-left transition-colors hover:border-[#c04954]"
+                      className="rounded-lg border border-ssci-border bg-ssci-canvas p-3 text-left transition-colors hover:border-ssci-rose"
                     >
-                      <div className="flex items-center justify-between text-xs font-semibold text-[#161b26]">
+                      <div className="flex items-center justify-between text-xs font-semibold text-ssci-ink">
                         <span>{PUZZLE_THEME_LABELS[th].id}</span>
-                        <span className="font-mono text-xs text-[#a4343f] tabular-nums">
+                        <span className="font-mono text-xs text-ssci-rose-ink tabular-nums">
                           {solvedInTheme}/{inTheme.length} Selesai
                         </span>
                       </div>
-                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#e9e4dc]">
+                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--illust-e9e4dc)]">
                         <div
-                          className="h-full rounded-full bg-[#c04954] transition-[width] duration-300"
+                          className="h-full rounded-full bg-ssci-rose transition-[width] duration-300"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
