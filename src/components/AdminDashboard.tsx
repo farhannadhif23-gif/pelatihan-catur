@@ -30,6 +30,7 @@ import {
   Zap,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { paginateRows, pageCount, SEARCH_DEBOUNCE_MS } from "@/lib/table-page";
 
 const loadAdminAttendanceSppView = () =>
   import("@/components/AdminAttendanceSppView").then((m) => ({
@@ -58,7 +59,7 @@ const AdminPuzzleBuilder = dynamic(loadAdminPuzzleBuilder, {
 });
 import type { AuthRole, SafeAccountInfo, SessionUser } from "@/lib/auth";
 import { sanitizeCsvCell, todayWibIso } from "@/lib/security";
-import { useSsci } from "@/lib/store";
+import { useSsci, useSsciPuzzleAudit } from "@/lib/store";
 import {
   getSsciTitle,
   type AiCacheStats,
@@ -173,6 +174,10 @@ export function AdminDashboard({
 
   // User filter & creation state
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [accountPage, setAccountPage] = useState(1);
+  const [placementPage, setPlacementPage] = useState(1);
+  const { puzzleAudit } = useSsciPuzzleAudit();
   const [roleFilter, setRoleFilter] = useState<"all" | AuthRole>("all");
   const [newRole, setNewRole] = useState<AuthRole>("student");
   const [newName, setNewName] = useState("");
@@ -302,8 +307,13 @@ export function AdminDashboard({
     }
   }, [coachOptions, clsCoach]);
 
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebouncedSearch(searchQuery), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(id);
+  }, [searchQuery]);
+
   const filteredAccounts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     return accounts.filter((acc) => {
       if (roleFilter !== "all" && acc.role !== roleFilter) return false;
       if (!q) return true;
@@ -312,7 +322,20 @@ export function AdminDashboard({
         acc.username.toLowerCase().includes(q)
       );
     });
-  }, [accounts, searchQuery, roleFilter]);
+  }, [accounts, debouncedSearch, roleFilter]);
+
+  const pagedAccounts = useMemo(
+    () => paginateRows(filteredAccounts, accountPage),
+    [filteredAccounts, accountPage]
+  );
+  const pagedStudents = useMemo(
+    () => paginateRows(students, placementPage),
+    [students, placementPage]
+  );
+
+  useEffect(() => {
+    setAccountPage(1);
+  }, [debouncedSearch, roleFilter]);
 
   const totalAiUsedToday = useMemo(
     () => students.reduce((acc, s) => acc + s.aiCoachQuotaUsedToday, 0),
@@ -1253,7 +1276,7 @@ export function AdminDashboard({
                       </td>
                     </tr>
                   ) : (
-                    filteredAccounts.map((acc) => {
+                    pagedAccounts.map((acc) => {
                       const isSelf =
                         acc.username.toLowerCase() ===
                         sessionUser.username.toLowerCase();
@@ -1386,6 +1409,31 @@ export function AdminDashboard({
                 </tbody>
               </table>
             </div>
+            {filteredAccounts.length > 0 && (
+              <div className="mt-3 flex items-center justify-between text-xs text-[#525b6c]">
+                <span>
+                  Halaman {accountPage} / {pageCount(filteredAccounts.length)}
+                </span>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    disabled={accountPage <= 1}
+                    onClick={() => setAccountPage((p) => Math.max(1, p - 1))}
+                    className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                  >
+                    Sebelumnya
+                  </button>
+                  <button
+                    type="button"
+                    disabled={accountPage >= pageCount(filteredAccounts.length)}
+                    onClick={() => setAccountPage((p) => p + 1)}
+                    className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                  >
+                    Berikutnya
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -2086,7 +2134,7 @@ export function AdminDashboard({
                 Penempatan kelas siswa
               </h2>
               <div className="mt-3 divide-y divide-[#e4dfd8]">
-                {students.map((stu) => (
+                {pagedStudents.map((stu) => (
                   <div
                     key={stu.id}
                     className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs first:pt-1 last:pb-0"
@@ -2125,6 +2173,31 @@ export function AdminDashboard({
                   </div>
                 ))}
               </div>
+              {students.length > 0 && (
+                <div className="mt-3 flex items-center justify-between text-xs text-[#525b6c]">
+                  <span>
+                    Halaman {placementPage} / {pageCount(students.length)}
+                  </span>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      disabled={placementPage <= 1}
+                      onClick={() => setPlacementPage((p) => Math.max(1, p - 1))}
+                      className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                    >
+                      Sebelumnya
+                    </button>
+                    <button
+                      type="button"
+                      disabled={placementPage >= pageCount(students.length)}
+                      onClick={() => setPlacementPage((p) => p + 1)}
+                      className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                    >
+                      Berikutnya
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -2261,22 +2334,28 @@ export function AdminDashboard({
                   <button
                     type="button"
                     onClick={() => {
-                      const res = auditAllPuzzles();
-                      addAuditLog(
-                        sessionUser.name,
-                        "Audit Puzzle",
-                        `Audit ${res.total} puzzle: ${res.passed} valid, ${res.flagged} ditandai needs_review.`
-                      );
-                      showNotice(
-                        res.flagged === 0 ? "ok" : "err",
-                        `Audit selesai: ${res.passed}/${res.total} puzzle lolos FIDE & cek taktis (${res.flagged} needs_review).`
-                      );
+                      void auditAllPuzzles().then((res) => {
+                        addAuditLog(
+                          sessionUser.name,
+                          "Audit Puzzle",
+                          `Audit ${res.total} puzzle: ${res.passed} valid, ${res.flagged} ditandai needs_review.`
+                        );
+                        showNotice(
+                          res.flagged === 0 ? "ok" : "err",
+                          `Audit selesai: ${res.passed}/${res.total} puzzle lolos FIDE & cek taktis (${res.flagged} needs_review).`
+                        );
+                      });
                     }}
                     className="inline-flex items-center gap-1 rounded-md border border-[#cfc8be] bg-[#faf8f5] px-2.5 py-1 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
                   >
                     <ShieldCheck className="h-3.5 w-3.5 text-[#176644]" />
                     Audit Semua Puzzle
                   </button>
+                  {puzzleAudit && (
+                    <span className="text-xs font-semibold text-[#525b6c] tabular-nums">
+                      {puzzleAudit.done}/{puzzleAudit.total}
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

@@ -22,9 +22,11 @@ import {
 import { ChessBoard } from "@/components/ChessBoard";
 import { PipoMascot } from "@/components/PipoMascot";
 import {
-  buildAutoHint1,
-  evaluateAlternativeTacticalMove,
-} from "@/lib/puzzle-validator";
+  ALTERNATIVE_MOVE_PENDING_TEXT,
+  useAlternativeMoveCheck,
+} from "@/lib/alternative-move";
+import { createPausableClock } from "@/lib/main-thread";
+import { buildAutoHint1 } from "@/lib/puzzle-validator";
 import { playChessSound } from "@/lib/sounds";
 import { useSsci } from "@/lib/store";
 import {
@@ -69,6 +71,13 @@ export function PuzzlesView({
   );
 
   const pool = publishedPuzzles.length > 0 ? publishedPuzzles : puzzles;
+  const themeCounts = useMemo(() => {
+    const counts = new Map<PuzzleTheme, number>();
+    for (const puzzle of pool) {
+      counts.set(puzzle.theme, (counts.get(puzzle.theme) ?? 0) + 1);
+    }
+    return counts;
+  }, [pool]);
 
   const [mode, setMode] = useState<"rated" | "theme" | "rush">(
     initialTheme ? "theme" : "rated"
@@ -99,7 +108,10 @@ export function PuzzlesView({
   const [rushOrder, setRushOrder] = useState<string[]>([]);
   const [rushCursor, setRushCursor] = useState(0);
   const rushScoreRef = useRef(0);
-  const rushTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const rushOverRef = useRef(false);
+  const rushClockRef = useRef<ReturnType<typeof createPausableClock> | null>(null);
+  const altCheck = useAlternativeMoveCheck();
+  const cancelAltCheck = altCheck.cancel;
 
   const oppTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -111,10 +123,8 @@ export function PuzzlesView({
   }, []);
 
   const stopRushTimer = useCallback(() => {
-    if (rushTimerRef.current) {
-      clearInterval(rushTimerRef.current);
-      rushTimerRef.current = null;
-    }
+    rushClockRef.current?.stop();
+    rushClockRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -279,6 +289,7 @@ export function PuzzlesView({
   const resetBoardForPuzzle = useCallback(
     (puzzle: TacticalPuzzle | null, currentMode: "rated" | "theme" | "rush") => {
       clearOppTimer();
+      cancelAltCheck();
       setWaitingOpp(false);
       setWrongMoveState(null);
       if (!puzzle) return;
@@ -303,7 +314,7 @@ export function PuzzlesView({
         );
       }
     },
-    [clearOppTimer]
+    [cancelAltCheck, clearOppTimer]
   );
 
   useEffect(() => {
@@ -352,20 +363,32 @@ export function PuzzlesView({
     setRushTimeLeft(RUSH_DURATION_SEC);
     setRushDone(false);
     setRushRunning(true);
+    rushOverRef.current = false;
 
     const first = pool.find((p) => p.id === sorted[0]) ?? pool[0];
     resetBoardForPuzzle(first, "rush");
-
-    rushTimerRef.current = setInterval(() => {
-      setRushTimeLeft((prev) => {
-        if (prev <= 1) {
-          finishRush(rushScoreRef.current, "time");
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
   }
+
+  useEffect(() => {
+    if (!rushRunning) return;
+    const clock = createPausableClock(() => {
+      setRushTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    });
+    rushClockRef.current = clock;
+    clock.start();
+    const onVis = () => clock.syncVisibility();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clock.stop();
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [rushRunning]);
+
+  useEffect(() => {
+    if (!rushRunning || rushTimeLeft > 0 || rushOverRef.current) return;
+    rushOverRef.current = true;
+    finishRush(rushScoreRef.current, "time");
+  }, [finishRush, rushRunning, rushTimeLeft]);
 
   const expectedMove = currentPuzzle?.moves[moveCursor] ?? "";
 
@@ -529,6 +552,7 @@ export function PuzzlesView({
   }
 
   function handleUndoWrongMove() {
+    altCheck.cancel();
     if (!wrongMoveState) return;
     playChessSound("move", soundMuted);
     setFen(wrongMoveState.prevFen);
@@ -546,6 +570,7 @@ export function PuzzlesView({
       status !== "playing" ||
       waitingOpp ||
       wrongMoveState ||
+      altCheck.checking ||
       !expectedMove
     ) {
       return false;
@@ -581,9 +606,9 @@ export function PuzzlesView({
     // 2. Accept ANY legal immediate checkmate at ANY ply (e.g. 2.Re8# alternative in pzl-11)
     if (!isCorrect) {
       try {
-        const altCheck = new Chess(fen);
-        const moved = altCheck.move({ from, to, promotion: promotion ?? "q" });
-        if (moved && altCheck.isCheckmate()) {
+        const mateCheck = new Chess(fen);
+        const moved = mateCheck.move({ from, to, promotion: promotion ?? "q" });
+        if (moved && mateCheck.isCheckmate()) {
           isCorrect = true;
           isImmediateAltComplete = true;
         }
@@ -592,33 +617,7 @@ export function PuzzlesView({
       }
     }
 
-    // 3. Runtime tactical equivalence check (accepts equally winning alternatives like 1...Bd6+! on pzl-92)
-    let altEquivMessage: string | undefined;
-    if (!isCorrect) {
-      const checkUci =
-        expectedMove.length === 5 && !promotion ? `${from}${to}q` : uci;
-      const altEval = evaluateAlternativeTacticalMove(
-        fen,
-        checkUci,
-        expectedMove,
-        currentPuzzle.goalType ?? "win"
-      );
-      if (altEval.verdict === "equal_win") {
-        isCorrect = true;
-        isImmediateAltComplete = true;
-        altEquivMessage = altEval.message;
-      } else if (altEval.verdict === "good_try") {
-        playChessSound("move", soundMuted);
-        setMood("thinking");
-        setFeedback(
-          altEval.message ??
-            "Langkah bagus, tapi ada langkah lain yang jauh lebih mematikan! Coba cari lagi tanpa penalti."
-        );
-        return false;
-      }
-    }
-
-    if (!isCorrect) {
+    const rejectWrongMove = () => {
       playChessSound("wrong", soundMuted);
 
       if (mode === "rush" && rushRunning) {
@@ -645,7 +644,6 @@ export function PuzzlesView({
         return false;
       }
 
-      // Keep the wrong legal move on the board and ask the student to click Undo!
       let playedSan = `${from}-${to}`;
       try {
         const wrongChess = new Chess(fen);
@@ -676,6 +674,44 @@ export function PuzzlesView({
         `Peringatan: langkah ${playedSan} tidak sesuai dengan solusi terbaik! Perhatikan posisi bidakmu sekarang, lalu tekan tombol Undo untuk mencoba lagi.`
       );
       return true;
+    };
+
+    // 3. Runtime tactical equivalence check (accepts equally winning alternatives like 1...Bd6+! on pzl-92)
+    if (!isCorrect) {
+      const checkUci =
+        expectedMove.length === 5 && !promotion ? `${from}${to}q` : uci;
+      altCheck.evaluate(
+        {
+          fen,
+          playedUci: checkUci,
+          expectedUci: expectedMove,
+          goalType: currentPuzzle.goalType ?? "win",
+        },
+        (altEval) => {
+          if (altEval.verdict === "equal_win") {
+            executeCorrectPlayerMove(
+              from,
+              to,
+              promotion,
+              false,
+              true,
+              altEval.message
+            );
+            return;
+          }
+          if (altEval.verdict === "good_try") {
+            playChessSound("move", soundMuted);
+            setMood("thinking");
+            setFeedback(
+              altEval.message ??
+                "Langkah bagus, tapi ada langkah lain yang jauh lebih mematikan! Coba cari lagi tanpa penalti."
+            );
+            return;
+          }
+          rejectWrongMove();
+        }
+      );
+      return false;
     }
 
     return executeCorrectPlayerMove(
@@ -684,7 +720,7 @@ export function PuzzlesView({
       promotion,
       false,
       isImmediateAltComplete,
-      altEquivMessage
+      undefined
     );
   }
 
@@ -946,7 +982,7 @@ export function PuzzlesView({
               Semua Tema ({pool.length})
             </button>
             {allThemes.map((t) => {
-              const count = pool.filter((p) => p.theme === t).length;
+              const count = themeCounts.get(t) ?? 0;
               if (count === 0) return null;
               return (
                 <button
@@ -1073,6 +1109,7 @@ export function PuzzlesView({
                 status === "playing" &&
                 !waitingOpp &&
                 !wrongMoveState &&
+                !altCheck.checking &&
                 (mode !== "rush" || rushRunning)
               }
               arrows={boardArrows}
@@ -1128,6 +1165,8 @@ export function PuzzlesView({
                   <p role="status" className="mt-1 text-sm leading-relaxed text-[#525b6c]">
                     {mode === "rush" && !rushRunning && !rushDone
                       ? "Pecahkan sebanyak mungkin puzzle dari mudah ke sulit dalam 3 menit. Maksimal 3 kesalahan tanpa Hint!"
+                      : altCheck.checking
+                      ? ALTERNATIVE_MOVE_PENDING_TEXT
                       : feedback}
                   </p>
 

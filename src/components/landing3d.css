@@ -124,8 +124,11 @@
 .ssci-landing-3d .wf-glass, .ssci-landing-3d .wf-glass-strong {
   background:var(--wf-glass);
   border:1px solid var(--wf-glass-border);
-  backdrop-filter:blur(20px);
   box-shadow:0 9px 23px #51291512, inset 0 1px 0 #ffffff30;
+}
+.ssci-landing-3d .wf-nav.is-scrolled,
+.ssci-landing-3d .wf-controls.wf-glass {
+  backdrop-filter:blur(18px);
 }
 .ssci-landing-3d .wf-glass-strong { background:var(--wf-glass-strong) }
 .ssci-landing-3d .wf-controls {
@@ -190,7 +193,7 @@
 .ssci-landing-3d [aria-pressed=true] .wf-piece { color:var(--wf-accent) }
 .ssci-landing-3d .wf-carousel-card strong { display:block; font-size:clamp(18px,1.58vw,24px); letter-spacing:-.035em; margin-top:2px }
 .ssci-landing-3d .wf-summary { display:block; margin-top:8px; color:var(--wf-cocoa); font-size:14px; line-height:1.45 }
-.ssci-landing-3d :is(#portal,#puzzle) > div { width:min(53%, 640px); padding:24px; border-radius:30px; background:var(--wf-glass); backdrop-filter:blur(25px) }
+.ssci-landing-3d :is(#portal,#puzzle) > div { width:min(53%, 640px); padding:24px; border-radius:30px; background:#f6efe6 }
 .ssci-landing-3d #puzzle > div { max-width:550px }
 .ssci-landing-3d #closing { padding-top:28vh }
 .ssci-landing-3d footer { background:var(--wf-glass-strong); padding:18px 26px; border-radius:20px }

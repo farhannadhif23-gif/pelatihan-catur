@@ -72,7 +72,9 @@ export const ssciGames = pgTable("ssci_games", {
   bestCount: integer("best_count").notNull().default(0),
   pliesJson: jsonb("plies_json").$type<GameReviewPly[]>().notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (table) => [
+  index("ssci_games_student_created_idx").on(table.studentId, table.createdAt),
+]);
 
 export const ssciSrsCards = pgTable(
   "ssci_srs_cards",
@@ -111,7 +113,9 @@ export const ssciVisionSessions = pgTable("ssci_vision_sessions", {
   attempts: integer("attempts").notNull().default(0),
   accuracyPct: integer("accuracy_pct").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (table) => [
+  index("ssci_vision_student_created_idx").on(table.studentId, table.createdAt),
+]);
 
 export const ssciAiCache = pgTable("ssci_ai_cache", {
   cacheKey: text("cache_key").primaryKey(),
@@ -122,7 +126,9 @@ export const ssciAiCache = pgTable("ssci_ai_cache", {
   hitCount: integer("hit_count").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   lastUsedAt: timestamp("last_used_at").defaultNow().notNull(),
-});
+}, (table) => [
+  index("ssci_ai_cache_last_used_idx").on(table.lastUsedAt),
+]);
 
 export const ssciAttendance = pgTable(
   "ssci_attendance",
@@ -144,6 +150,7 @@ export const ssciAttendance = pgTable(
       table.sessionDate,
       table.studentId
     ),
+    index("ssci_attendance_student_date_idx").on(table.studentId, table.sessionDate),
   ]
 );
 
@@ -156,4 +163,6 @@ export const ssciSppLedger = pgTable("ssci_spp_ledger", {
   note: text("note").notNull().default(""),
   recordedBy: text("recorded_by").notNull().default("Admin SSCI"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (table) => [
+  index("ssci_spp_ledger_student_payment_idx").on(table.studentId, table.paymentDate),
+]);

@@ -18,7 +18,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { AdminPuzzleBuilder } from "@/components/AdminPuzzleBuilder";
+import dynamic from "next/dynamic";
 import { ChessBoard } from "@/components/ChessBoard";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
@@ -34,6 +34,21 @@ import {
   type CoachRadarStudentSummary,
   type PuzzleTheme,
 } from "@/types/ssci";
+
+// Loaded on demand: the 1.5k-line builder would otherwise ship with every coach dashboard visit.
+const AdminPuzzleBuilder = dynamic(
+  () =>
+    import("@/components/AdminPuzzleBuilder").then((m) => ({
+      default: m.AdminPuzzleBuilder,
+    })),
+  {
+    loading: () => (
+      <div className="rounded-xl border border-[#e4dfd8] bg-white p-6 text-sm text-[#525b6c]">
+        Memuat editor Puzzle Builder...
+      </div>
+    ),
+  }
+);
 
 type CoachTab = "monitor" | "assignments" | "editor";
 
@@ -98,6 +113,17 @@ export function CoachDashboard({
   const [loadingRadar, setLoadingRadar] = useState(false);
   const [radarError, setRadarError] = useState(false);
   const radarRevision = React.useRef(0);
+  // Tracked so a toast timer never updates state after unmount or hides a newer toast.
+  const reportCopiedTimer = React.useRef<number | undefined>(undefined);
+  const asgToastTimer = React.useRef<number | undefined>(undefined);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(reportCopiedTimer.current);
+      window.clearTimeout(asgToastTimer.current);
+    },
+    []
+  );
 
   const loadRadar = React.useCallback(async () => {
     const revision = ++radarRevision.current;
@@ -221,7 +247,11 @@ export function CoachDashboard({
         .then(() => true, () => false);
       if (copied) {
         setReportCopiedFor(studentId);
-        setTimeout(() => setReportCopiedFor(null), 3000);
+        window.clearTimeout(reportCopiedTimer.current);
+        reportCopiedTimer.current = window.setTimeout(
+          () => setReportCopiedFor(null),
+          3000
+        );
       } else {
         // Clipboard unavailable (e.g. insecure origin): show the link for a manual copy.
         setReportManualUrl(fullUrl);
@@ -253,7 +283,8 @@ export function CoachDashboard({
     setAsgToast(
       "PR berhasil dikirim! Ganti ke Mode Murid untuk melihatnya langsung di Beranda."
     );
-    setTimeout(() => setAsgToast(null), 5000);
+    window.clearTimeout(asgToastTimer.current);
+    asgToastTimer.current = window.setTimeout(() => setAsgToast(null), 5000);
   }
 
   function handleLoadFen(nextFen: string) {

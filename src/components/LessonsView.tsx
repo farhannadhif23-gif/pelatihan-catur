@@ -14,7 +14,10 @@ import {
 } from "lucide-react";
 import { ChessBoard } from "@/components/ChessBoard";
 import { PipoMascot } from "@/components/PipoMascot";
-import { evaluateAlternativeTacticalMove } from "@/lib/puzzle-validator";
+import {
+  ALTERNATIVE_MOVE_PENDING_TEXT,
+  useAlternativeMoveCheck,
+} from "@/lib/alternative-move";
 import { normalizeSafeVideoUrl } from "@/lib/security";
 import { playChessSound } from "@/lib/sounds";
 import { useSsci } from "@/lib/store";
@@ -219,6 +222,9 @@ function LessonPlayer({
   );
   const [demoPlayed, setDemoPlayed] = useState(false);
   const oppTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const altCheck = useAlternativeMoveCheck();
+  const cancelAltCheck = altCheck.cancel;
+  const [videoStarted, setVideoStarted] = useState(false);
   const step = lesson.steps[stepIdx];
 
   const [fen, setFen] = useState(step.fen);
@@ -239,11 +245,13 @@ function LessonPlayer({
       clearTimeout(oppTimerRef.current);
       oppTimerRef.current = null;
     }
+    cancelAltCheck();
     setFen(step.fen);
     setMoveCursor(0);
     setStepSolved(step.type !== "challenge");
     setHintLevel(0);
     setDemoPlayed(false);
+    setVideoStarted(false);
     setFeedback(step.instruction);
     setMood("happy");
     setLastMove(null);
@@ -254,7 +262,7 @@ function LessonPlayer({
         oppTimerRef.current = null;
       }
     };
-  }, [step, stepIdx]);
+  }, [cancelAltCheck, step, stepIdx]);
 
   function handlePlayDemo() {
     if (!step.demoMove || step.demoMove.length < 4) return;
@@ -313,7 +321,7 @@ function LessonPlayer({
   }, [step.highlights, hintLevel, expectedMoveUci, stepSolved]);
 
   function handleMove(from: string, to: string, promotion?: PieceSymbol) {
-    if (step.type !== "challenge" || stepSolved || !expectedMoveUci) return false;
+    if (step.type !== "challenge" || stepSolved || !expectedMoveUci || altCheck.checking) return false;
 
     const uci = `${from}${to}${promotion ?? ""}`;
     let matches =
@@ -324,13 +332,13 @@ function LessonPlayer({
     let isAltMate = false;
     if (!matches) {
       try {
-        const altCheck = new Chess(fen);
-        const appliedAlt = altCheck.move({
+        const mateCheck = new Chess(fen);
+        const appliedAlt = mateCheck.move({
           from,
           to,
           promotion: promotion ?? "q",
         });
-        if (appliedAlt && altCheck.isCheckmate()) {
+        if (appliedAlt && mateCheck.isCheckmate()) {
           matches = true;
           isAltMate = true;
         }
@@ -339,33 +347,59 @@ function LessonPlayer({
       }
     }
 
-    // Accept equally winning alternative tactical moves when step isn't purely positional
-    let altEquivWin = false;
-    if (!matches && step.goalType !== "positional") {
-      const checkUci =
-        expectedMoveUci.length === 5 && !promotion ? `${from}${to}q` : uci;
-      const altEval = evaluateAlternativeTacticalMove(
-        fen,
-        checkUci,
-        expectedMoveUci,
-        step.goalType === "equality" ? "equality" : "win"
-      );
-      if (altEval.verdict === "equal_win") {
-        matches = true;
-        isAltMate = true;
-        altEquivWin = true;
-      } else if (altEval.verdict === "good_try") {
-        playChessSound("move", soundMuted);
-        setMood("thinking");
-        setFeedback(
-          altEval.message ??
-            "Langkah bagus, tapi ada langkah lain yang jauh lebih kuat! Coba cari lagi tanpa penalti."
-        );
-        return false;
-      }
-    }
+    const applyAcceptedMove = (altEquivWin: boolean, treatAsAltMate: boolean) => {
+      const chess = new Chess(fen);
+      const chosenPromo = treatAsAltMate
+        ? promotion
+        : promotion ?? (expectedMoveUci[4] as PieceSymbol | undefined);
+      const applied = chess.move({
+        from,
+        to,
+        promotion: chosenPromo,
+      });
+      if (!applied) return false;
 
-    if (!matches) {
+      setFen(chess.fen());
+      setLastMove({ from, to });
+      setHintLevel(0);
+
+      const nextIdx = moveCursor + 1;
+      const totalMoves = step.solutionMoves?.length ?? 0;
+
+      if (chess.isCheckmate() || altEquivWin || nextIdx >= totalMoves) {
+        playChessSound("correct", soundMuted);
+        setStepSolved(true);
+        setMood("celebrate");
+        setFeedback(step.successMessage ?? "Tepat sekali! Langkahmu sempurna!");
+        return true;
+      }
+
+      playChessSound(applied.captured ? "capture" : "move", soundMuted);
+
+      const oppUci = step.solutionMoves![nextIdx];
+      const snapFen = chess.fen();
+      oppTimerRef.current = setTimeout(() => {
+        oppTimerRef.current = null;
+        const oppChess = new Chess(snapFen);
+        const oppMove = oppChess.move({
+          from: oppUci.slice(0, 2),
+          to: oppUci.slice(2, 4),
+          promotion: oppUci[4] as PieceSymbol | undefined,
+        });
+        if (oppMove) {
+          setFen(oppChess.fen());
+          setLastMove({ from: oppMove.from, to: oppMove.to });
+          setMoveCursor(nextIdx + 1);
+          setMood("happy");
+          setFeedback("Bagus! Lawan membalas — sekarang tuntaskan rangkaian langkahmu!");
+          playChessSound(oppMove.captured ? "capture" : "move", soundMuted);
+        }
+      }, 360);
+
+      return true;
+    };
+
+    const rejectWrongMove = () => {
       playChessSound("wrong", soundMuted);
       setMistakes((m) => m + 1);
       setMood("alert");
@@ -374,57 +408,44 @@ function LessonPlayer({
           "Belum tepat! Coba perhatikan ancaman di papan atau klik tombol Hint."
       );
       return false;
+    };
+
+    // Accept equally winning alternative tactical moves when step isn't purely positional
+    if (!matches && step.goalType !== "positional") {
+      const checkUci =
+        expectedMoveUci.length === 5 && !promotion ? `${from}${to}q` : uci;
+      altCheck.evaluate(
+        {
+          fen,
+          playedUci: checkUci,
+          expectedUci: expectedMoveUci,
+          goalType: step.goalType === "equality" ? "equality" : "win",
+        },
+        (altEval) => {
+          if (altEval.verdict === "equal_win") {
+            applyAcceptedMove(true, true);
+            return;
+          }
+          if (altEval.verdict === "good_try") {
+            playChessSound("move", soundMuted);
+            setMood("thinking");
+            setFeedback(
+              altEval.message ??
+                "Langkah bagus, tapi ada langkah lain yang jauh lebih kuat! Coba cari lagi tanpa penalti."
+            );
+            return;
+          }
+          rejectWrongMove();
+        }
+      );
+      return false;
     }
 
-    const chess = new Chess(fen);
-    const chosenPromo = isAltMate
-      ? promotion
-      : promotion ?? (expectedMoveUci[4] as PieceSymbol | undefined);
-    const applied = chess.move({
-      from,
-      to,
-      promotion: chosenPromo,
-    });
-    if (!applied) return false;
-
-    setFen(chess.fen());
-    setLastMove({ from, to });
-    setHintLevel(0);
-
-    const nextIdx = moveCursor + 1;
-    const totalMoves = step.solutionMoves?.length ?? 0;
-
-    if (chess.isCheckmate() || altEquivWin || nextIdx >= totalMoves) {
-      playChessSound("correct", soundMuted);
-      setStepSolved(true);
-      setMood("celebrate");
-      setFeedback(step.successMessage ?? "Tepat sekali! Langkahmu sempurna!");
-      return true;
+    if (!matches) {
+      return rejectWrongMove();
     }
 
-    playChessSound(applied.captured ? "capture" : "move", soundMuted);
-
-    const oppUci = step.solutionMoves![nextIdx];
-    const snapFen = chess.fen();
-    oppTimerRef.current = setTimeout(() => {
-      oppTimerRef.current = null;
-      const oppChess = new Chess(snapFen);
-      const oppMove = oppChess.move({
-        from: oppUci.slice(0, 2),
-        to: oppUci.slice(2, 4),
-        promotion: oppUci[4] as PieceSymbol | undefined,
-      });
-      if (oppMove) {
-        setFen(oppChess.fen());
-        setLastMove({ from: oppMove.from, to: oppMove.to });
-        setMoveCursor(nextIdx + 1);
-        setMood("happy");
-        setFeedback("Bagus! Lawan membalas — sekarang tuntaskan rangkaian langkahmu!");
-        playChessSound(oppMove.captured ? "capture" : "move", soundMuted);
-      }
-    }, 360);
-
-    return true;
+    return applyAcceptedMove(false, isAltMate);
   }
 
   function handleNextStep() {
@@ -553,7 +574,7 @@ function LessonPlayer({
             fen={fen}
             orientation={step.orientation ?? "white"}
             boardTheme={boardTheme}
-            interactive={step.type === "challenge" && !stepSolved}
+            interactive={step.type === "challenge" && !stepSolved && !altCheck.checking}
             arrows={demoPlayed ? [] : boardArrows}
             highlights={boardHighlights}
             lastMove={lastMove}
@@ -591,7 +612,7 @@ function LessonPlayer({
                   {step.title}
                 </h2>
                 <p role="status" className="mt-1.5 text-sm leading-relaxed text-[#525b6c]">
-                  {feedback}
+                  {altCheck.checking ? ALTERNATIVE_MOVE_PENDING_TEXT : feedback}
                 </p>
               </div>
             </div>
@@ -611,15 +632,26 @@ function LessonPlayer({
                     <Video className="h-3.5 w-3.5" />
                     Video Pelatih SSCI
                   </div>
-                  <iframe
-                    src={safeSrc}
-                    title={step.title}
-                    className="aspect-video w-full"
-                    referrerPolicy="strict-origin-when-cross-origin"
-                    sandbox="allow-scripts allow-same-origin allow-presentation"
-                    allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
+                  {videoStarted ? (
+                    <iframe
+                      src={safeSrc}
+                      title={step.title}
+                      className="aspect-video w-full"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                      sandbox="allow-scripts allow-same-origin allow-presentation"
+                      allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setVideoStarted(true)}
+                      className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-[#161b26] text-sm font-semibold text-white hover:bg-[#222938]"
+                    >
+                      <Play className="h-8 w-8" />
+                      Putar video pelatih
+                    </button>
+                  )}
                 </div>
               );
             })()}

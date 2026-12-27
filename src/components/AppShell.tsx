@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import type { IncomingGameForReview } from "@/components/GameReviewView";
 import type { SessionUser } from "@/lib/auth";
-import { SsciProvider, useSsci } from "@/lib/store";
+import { SsciProvider, useSsci, useSsciSyncStatus } from "@/lib/store";
 import type { WorkspaceSnapshotPayload } from "@/lib/workspace-snapshot";
 import type { Lesson, PuzzleTheme } from "@/types/ssci";
 
@@ -51,6 +51,25 @@ function ViewLoadingCard({ label }: { label: string }) {
       </div>
       <p className="text-xs font-medium text-[#667085]">Memuat {label}…</p>
     </div>
+  );
+}
+
+// Subscribes to the save status on its own so a save re-renders this line, not the shell.
+function SyncStatusBar() {
+  const { syncStatus, retryWorkspaceSync } = useSsciSyncStatus();
+  return (
+    <>
+      <div role="status" className={syncStatus === "idle" ? "sr-only" : "mb-3 text-sm text-[#525b6c]"}>
+        {syncStatus === "saving" && "Menyimpan progres…"}
+        {syncStatus === "saved" && "Perubahan tersimpan."}
+        {syncStatus === "error" && "Perubahan belum tersimpan di server."}
+      </div>
+      {syncStatus === "error" && (
+        <button type="button" onClick={retryWorkspaceSync} className="mb-4 rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm font-semibold text-[#161b26]">
+          Coba Simpan Lagi
+        </button>
+      )}
+    </>
   );
 }
 
@@ -194,8 +213,6 @@ function PortalShell({
     workspaceReady,
     workspaceLoadFailed,
     retryWorkspaceLoad,
-    syncStatus,
-    retryWorkspaceSync,
     setActiveStudentId,
     setRole,
     soundMuted,
@@ -948,16 +965,7 @@ function PortalShell({
       {/* Main Content Area */}
       <main className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-9 lg:py-8 lg:pb-12">
         <div className="mx-auto max-w-6xl">
-          <div role="status" className={syncStatus === "idle" ? "sr-only" : "mb-3 text-sm text-[#525b6c]"}>
-            {syncStatus === "saving" && "Menyimpan progres…"}
-            {syncStatus === "saved" && "Perubahan tersimpan."}
-            {syncStatus === "error" && "Perubahan belum tersimpan di server."}
-          </div>
-          {syncStatus === "error" && (
-            <button type="button" onClick={retryWorkspaceSync} className="mb-4 rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm font-semibold text-[#161b26]">
-              Coba Simpan Lagi
-            </button>
-          )}
+          <SyncStatusBar />
           {!workspaceReady ? (
             workspaceLoadFailed ? (
               <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">

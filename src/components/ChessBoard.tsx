@@ -61,6 +61,9 @@ interface ChessBoardProps {
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 const RANKS = ["8", "7", "6", "5", "4", "3", "2", "1"];
+// Stable defaults: a fresh [] per render would defeat the board's memoisation.
+const NO_ARROWS: BoardArrow[] = [];
+const NO_HIGHLIGHTS: BoardHighlight[] = [];
 
 const PIECE_NAMES: Record<PieceSymbol, string> = {
   p: "Pion", n: "Kuda", b: "Gajah", r: "Benteng", q: "Menteri", k: "Raja",
@@ -81,7 +84,15 @@ const HIGHLIGHT_CLASSES: Record<BoardHighlight["color"], string> = {
   blue: "bg-sky-500/35 shadow-[inset_0_0_0_3px_#2563eb]",
 };
 
-export function PieceSvg({ type, color }: { type: PieceSymbol; color: Color }) {
+// Props are two short strings, so memo skips the 32 piece SVGs on every unrelated re-render
+// (for example the 1 Hz game clock of the parent view).
+export const PieceSvg = React.memo(function PieceSvg({
+  type,
+  color,
+}: {
+  type: PieceSymbol;
+  color: Color;
+}) {
   const fill = color === "w" ? "#ffffff" : "#1e293b";
   const stroke = "#0f172a";
   const detail = color === "w" ? "#0f172a" : "#cbd5e1";
@@ -149,7 +160,7 @@ export function PieceSvg({ type, color }: { type: PieceSymbol; color: Color }) {
       )}
     </svg>
   );
-}
+});
 
 function squareToPercent(sq: string, orientation: "white" | "black") {
   const fileIdx = sq.charCodeAt(0) - 97;
@@ -162,13 +173,67 @@ function squareToPercent(sq: string, orientation: "white" | "black") {
   };
 }
 
-export function ChessBoard({
+function sameLastMove(
+  a: ChessBoardProps["lastMove"],
+  b: ChessBoardProps["lastMove"]
+) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.from === b.from && a.to === b.to;
+}
+
+function sameArrows(a: BoardArrow[] | undefined, b: BoardArrow[] | undefined) {
+  const left = a ?? NO_ARROWS;
+  const right = b ?? NO_ARROWS;
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  return left.every(
+    (arrow, i) =>
+      arrow.from === right[i]?.from &&
+      arrow.to === right[i]?.to &&
+      arrow.color === right[i]?.color
+  );
+}
+
+function sameHighlights(
+  a: BoardHighlight[] | undefined,
+  b: BoardHighlight[] | undefined
+) {
+  const left = a ?? NO_HIGHLIGHTS;
+  const right = b ?? NO_HIGHLIGHTS;
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  return left.every(
+    (item, i) => item.square === right[i]?.square && item.color === right[i]?.color
+  );
+}
+
+function chessBoardPropsAreEqual(prev: ChessBoardProps, next: ChessBoardProps) {
+  return (
+    prev.fen === next.fen &&
+    prev.orientation === next.orientation &&
+    prev.interactive === next.interactive &&
+    prev.allowedColor === next.allowedColor &&
+    prev.evalCp === next.evalCp &&
+    prev.showEvalBar === next.showEvalBar &&
+    prev.hideCoordinates === next.hideCoordinates &&
+    prev.boardTheme === next.boardTheme &&
+    prev.sizeClass === next.sizeClass &&
+    sameLastMove(prev.lastMove, next.lastMove) &&
+    sameArrows(prev.arrows, next.arrows) &&
+    sameHighlights(prev.highlights, next.highlights)
+  );
+}
+
+// Memoised so a parent re-render with unchanged props (a clock tick, a toast) leaves all 64
+// squares alone. Handler identity is ignored; the latest callbacks are read from refs.
+export const ChessBoard = React.memo(function ChessBoard({
   fen,
   orientation = "white",
   interactive = true,
   allowedColor = "both",
-  arrows = [],
-  highlights = [],
+  arrows = NO_ARROWS,
+  highlights = NO_HIGHLIGHTS,
   lastMove = null,
   evalCp = null,
   showEvalBar = false,
@@ -180,6 +245,10 @@ export function ChessBoard({
 }: ChessBoardProps) {
   const palette = BOARD_THEME_PALETTES[boardTheme] ?? BOARD_THEME_PALETTES.wood;
   const squares = useRef<Partial<Record<Square, HTMLButtonElement>>>({});
+  const onMoveRef = useRef(onMove);
+  const onSquareClickRef = useRef(onSquareClick);
+  onMoveRef.current = onMove;
+  onSquareClickRef.current = onSquareClick;
   const [focusedSquare, setFocusedSquare] = useState<Square>(orientation === "white" ? "a8" : "h1");
   const [selectedSq, setSelectedSq] = useState<Square | null>(null);
   const [dragFrom, setDragFrom] = useState<Square | null>(null);
@@ -290,13 +359,13 @@ export function ChessBoard({
     }
 
     setSelectedSq(null);
-    onMove?.(from, to);
+    onMoveRef.current?.(from, to);
     return true;
   }
 
   function handleSquareTap(sq: Square) {
-    if (onSquareClick) {
-      onSquareClick(sq);
+    if (onSquareClickRef.current) {
+      onSquareClickRef.current(sq);
     }
     if (!interactive) return;
 
@@ -578,7 +647,7 @@ export function ChessBoard({
                       aria-label={`Promosi ke ${PIECE_NAMES[promo]}`}
                       data-initial-focus={promo === "q" ? true : undefined}
                       onClick={() => {
-                        onMove?.(pendingPromotion.from, pendingPromotion.to, promo);
+                        onMoveRef.current?.(pendingPromotion.from, pendingPromotion.to, promo);
                         setPendingPromotion(null);
                       }}
                       className="flex h-14 w-14 items-center justify-center rounded-lg border border-[#cfc8be] bg-[#f7f5f2] transition-colors hover:border-[#c04954] hover:bg-[#fdf2f3]"
@@ -594,4 +663,4 @@ export function ChessBoard({
       </div>
     </div>
   );
-}
+}, chessBoardPropsAreEqual);

@@ -1,11 +1,6 @@
-import { redirect } from "next/navigation";
 import { LandingPage } from "@/components/LandingPage";
-import { getServerSession } from "@/lib/auth";
 
-export default async function HomePage() {
-  const session = await getServerSession();
-  if (session) {
-    redirect(session.role === "admin" ? "/admin" : "/learn");
-  }
+// Static: the "already signed in" redirect for `/` lives in src/middleware.ts.
+export default function HomePage() {
   return <LandingPage />;
 }

@@ -93,30 +93,26 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Format tanggal akhir tidak valid." }, { status: 400 });
   }
 
-  const [records, allRecordsForOwner, { studentIds }] = await Promise.all([
+  const [{ studentIds }, scopedRecords] = await Promise.all([
+    resolveSchoolIds(),
     listAttendanceRecords({
       classId,
-      studentId: requestedStudentId,
       date,
       fromDate,
       toDate,
     }),
-    listAttendanceRecords({
-      classId,
-      fromDate,
-      toDate,
-    }),
-    resolveSchoolIds(),
   ]);
 
-  const [summaries] = await Promise.all([
-    getAllStudentsSppSummaries(studentIds),
-  ]);
+  const records = requestedStudentId
+    ? scopedRecords.filter((row) => row.studentId === requestedStudentId)
+    : scopedRecords;
+
+  const summaries = await getAllStudentsSppSummaries(studentIds);
 
   return NextResponse.json({
     ok: true,
     records,
-    instructorSummaries: computeInstructorSummaries(allRecordsForOwner),
+    instructorSummaries: computeInstructorSummaries(scopedRecords),
     summaries,
   });
 }

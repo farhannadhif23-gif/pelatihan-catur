@@ -25,6 +25,7 @@ import {
   cpToWinPct,
   validateAndParsePgn,
 } from "@/lib/game-analyzer";
+import type { AnalyzedGameSummary } from "@/lib/game-summary";
 import { useSsci } from "@/lib/store";
 import {
   GAME_MOVE_CLASS_META,
@@ -102,7 +103,7 @@ export function GameReviewView({
   const [gameSaving, setGameSaving] = useState(false);
   const [gameSaveFailed, setGameSaveFailed] = useState(false);
   const [historyFailed, setHistoryFailed] = useState(false);
-  const [historyGames, setHistoryGames] = useState<AnalyzedGameRecord[]>([]);
+  const [historyGames, setHistoryGames] = useState<AnalyzedGameSummary[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
   // Board cursor: 0 = initial position, 1..N = after ply i
@@ -129,11 +130,11 @@ export function GameReviewView({
     setLoadingHistory(true);
     try {
       const res = await fetch(
-        `/api/games?studentId=${encodeURIComponent(activeStudent.id)}`,
+        `/api/games?studentId=${encodeURIComponent(activeStudent.id)}&view=summary`,
         { cache: "no-store" }
       );
       if (res.ok) {
-        const data = (await res.json()) as { games: AnalyzedGameRecord[] };
+        const data = (await res.json()) as { games: AnalyzedGameSummary[] };
         setHistoryGames(data.games ?? []);
         setHistoryFailed(false);
       } else {
@@ -617,7 +618,6 @@ export function GameReviewView({
           ) : (
             <div className="mt-4 divide-y divide-[#eee9e2]">
               {historyGames.map((g) => {
-                const retriesSolved = g.plies.filter((p) => p.retrySolved).length;
                 return (
                   <div
                     key={g.id}
@@ -631,9 +631,9 @@ export function GameReviewView({
                         </span>
                       </p>
                       <p className="mt-0.5 text-xs text-[#667085]">
-                        {new Date(g.createdAt).toLocaleString("id-ID")} · {g.plies.length}{" "}
+                        {new Date(g.createdAt).toLocaleString("id-ID")} · {g.plyCount}{" "}
                         langkah · Blunder: {g.blunderCount} · Perbaikan selesai:{" "}
-                        {retriesSolved}
+                        {g.retriesSolved}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -643,10 +643,19 @@ export function GameReviewView({
                       <button
                         type="button"
                         onClick={() => {
-                          setActiveGame(g);
-                          setPlyCursor(g.plies.length);
-                          setRetryModePly(null);
-                          setSubTab("analyze");
+                          void fetch(
+                            `/api/games/${encodeURIComponent(g.id)}?studentId=${encodeURIComponent(activeStudent.id)}`,
+                            { cache: "no-store" }
+                          )
+                            .then(async (res) => {
+                              if (!res.ok) throw new Error("load failed");
+                              const data = (await res.json()) as { game: AnalyzedGameRecord };
+                              setActiveGame(data.game);
+                              setPlyCursor(data.game.plies.length);
+                              setRetryModePly(null);
+                              setSubTab("analyze");
+                            })
+                            .catch(() => setHistoryFailed(true));
                         }}
                         className="rounded-md bg-[#161b26] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2a3245]"
                       >

@@ -22,6 +22,8 @@ import { PipoMascot } from "@/components/PipoMascot";
 import { BOT_PERSONAS } from "@/data/curriculum";
 import { speakIndonesian } from "@/lib/audio-manager";
 import { evaluateBoardStatic } from "@/lib/chess-engine";
+import { createPausableClock } from "@/lib/main-thread";
+import { createRollingChess } from "@/lib/rolling-chess";
 import { playChessSound } from "@/lib/sounds";
 import {
   analyzeStudentMoveWithStockfish,
@@ -165,18 +167,6 @@ function computeMaterialAndCaptures(startFen: string, currentFen: string) {
   };
 }
 
-function buildReplayChess(startFen: string, sans: string[]): Chess {
-  const c = new Chess(startFen);
-  for (const san of sans) {
-    try {
-      c.move(san);
-    } catch {
-      break;
-    }
-  }
-  return c;
-}
-
 function formatClock(sec: number): string {
   const clamped = Math.max(0, sec);
   const m = Math.floor(clamped / 60);
@@ -248,6 +238,8 @@ export function PracticeBotView({
   // Race-condition protection when rapidly switching bots/drills/colors/reset
   const sessionTokenRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const gameOverRef = useRef(false);
+  const rollingRef = useRef(createRollingChess(firstDrill.fen));
 
   const cancelInFlight = useCallback(() => {
     sessionTokenRef.current += 1;
@@ -347,7 +339,7 @@ export function PracticeBotView({
               soundMuted
             );
 
-            const replay = buildReplayChess(opts.baseStartFen, nextSans);
+            const replay = rollingRef.current.sync(nextSans);
             const end2 = checkEndgame(
               replay,
               opts.activeColor,
@@ -355,7 +347,10 @@ export function PracticeBotView({
               opts.drill,
               opts.bot
             );
-            if (end2) setGameOverText(end2);
+            if (end2) {
+              gameOverRef.current = true;
+              setGameOverText(end2);
+            }
           }
         })
         .catch(() => {
@@ -380,6 +375,8 @@ export function PracticeBotView({
     ) => {
       const { token, signal } = cancelInFlight();
       const startFen = nextMode === "drill" ? drill.fen : START_FEN;
+      rollingRef.current = createRollingChess(startFen);
+      gameOverRef.current = false;
       const startColor =
         nextMode === "drill" ? (drill.orientation === "white" ? "w" : "b") : color;
       const baseSec =
@@ -435,59 +432,52 @@ export function PracticeBotView({
   useEffect(() => {
     if (!clockActive) return;
     const turn = new Chess(fen).turn();
-    const id = setInterval(() => {
+    const clock = createPausableClock(() => {
       if (turn === "w") {
-        setWhiteClockSec((s) => {
-          if (s <= 1) {
-            cancelInFlight();
-            setBotThinking(false);
-            if (playerColor === "w") {
-              setGameOverText(
-                `Waktu habis! ${selectedBot.name} menang karena bendera jatuh.`
-              );
-            } else {
-              playChessSound("victory", soundMuted);
-              recordSparringWin(selectedBot.id, 30);
-              setGameOverText(
-                `Waktu ${selectedBot.name} habis! Kamu Menang!`
-              );
-            }
-            return 0;
-          }
-          return s - 1;
-        });
+        setWhiteClockSec((s) => (s <= 1 ? 0 : s - 1));
       } else {
-        setBlackClockSec((s) => {
-          if (s <= 1) {
-            cancelInFlight();
-            setBotThinking(false);
-            if (playerColor === "b") {
-              setGameOverText(
-                `Waktu habis! ${selectedBot.name} menang karena bendera jatuh.`
-              );
-            } else {
-              playChessSound("victory", soundMuted);
-              recordSparringWin(selectedBot.id, 30);
-              setGameOverText(
-                `Waktu ${selectedBot.name} habis! Kamu Menang!`
-              );
-            }
-            return 0;
-          }
-          return s - 1;
-        });
+        setBlackClockSec((s) => (s <= 1 ? 0 : s - 1));
       }
-    }, 1000);
-    return () => clearInterval(id);
+    });
+    clock.start();
+    const onVis = () => clock.syncVisibility();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clock.stop();
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [clockActive, fen]);
+
+  useEffect(() => {
+    if (!clockActive || gameOverRef.current) return;
+    const turn = new Chess(fen).turn();
+    const expired = turn === "w" ? whiteClockSec <= 0 : blackClockSec <= 0;
+    if (!expired) return;
+    gameOverRef.current = true;
+    cancelInFlight();
+    setBotThinking(false);
+    const playerFlagged =
+      (turn === "w" && playerColor === "w") || (turn === "b" && playerColor === "b");
+    if (playerFlagged) {
+      setGameOverText(
+        `Waktu habis! ${selectedBot.name} menang karena bendera jatuh.`
+      );
+    } else {
+      playChessSound("victory", soundMuted);
+      recordSparringWin(selectedBot.id, 30);
+      setGameOverText(`Waktu ${selectedBot.name} habis! Kamu Menang!`);
+    }
   }, [
+    blackClockSec,
+    cancelInFlight,
     clockActive,
     fen,
     playerColor,
+    recordSparringWin,
     selectedBot.id,
     selectedBot.name,
     soundMuted,
-    recordSparringWin,
-    cancelInFlight,
+    whiteClockSec,
   ]);
 
   useEffect(() => {
@@ -616,7 +606,7 @@ export function PracticeBotView({
       soundMuted
     );
 
-    const replay = buildReplayChess(startFen, nextSans);
+    const replay = rollingRef.current.sync(nextSans);
     const endStatus = checkEndgame(
       replay,
       playerColor,
@@ -625,6 +615,7 @@ export function PracticeBotView({
       selectedBot
     );
     if (endStatus) {
+      gameOverRef.current = true;
       setGameOverText(endStatus);
       return true;
     }
@@ -1210,7 +1201,7 @@ export function PracticeBotView({
                     type="button"
                     onClick={() => {
                       const startFen = fenHistory[0] ?? START_FEN;
-                      const pgnChess = buildReplayChess(startFen, sanMoveLog);
+                      const pgnChess = createRollingChess(startFen).sync(sanMoveLog);
                       if (startFen !== START_FEN) {
                         pgnChess.setHeader("SetUp", "1");
                         pgnChess.setHeader("FEN", startFen);

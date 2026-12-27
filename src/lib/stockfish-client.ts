@@ -31,10 +31,44 @@ function fenPositionKey(fen: string): string {
   return `${parts[0]} ${parts[1]}`;
 }
 
+const STOCKFISH_IDLE_MS = 5 * 60 * 1000;
+
 class StockfishWorkerInstance {
   private worker: Worker | null = null;
   private readyPromise: Promise<boolean> | null = null;
   private busy: Promise<unknown> = Promise.resolve();
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private clearIdleTimer() {
+    if (this.idleTimer !== null) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+  }
+
+  private scheduleIdleTerminate() {
+    this.clearIdleTimer();
+    if (typeof window === "undefined") return;
+    this.idleTimer = setTimeout(() => {
+      this.terminate();
+    }, STOCKFISH_IDLE_MS);
+  }
+
+  public terminate() {
+    this.clearIdleTimer();
+    try {
+      this.worker?.terminate();
+    } catch {
+      // ignore
+    }
+    this.worker = null;
+    this.readyPromise = null;
+  }
+
+  private failInit(resolve: (ok: boolean) => void) {
+    this.terminate();
+    resolve(false);
+  }
 
   private init(): Promise<boolean> {
     if (typeof window === "undefined" || typeof Worker === "undefined") {
@@ -55,7 +89,7 @@ class StockfishWorkerInstance {
         const timer = setTimeout(() => {
           if (!settled) {
             settled = true;
-            resolve(false);
+            this.failInit(resolve);
           }
         }, 4500);
 
@@ -68,6 +102,7 @@ class StockfishWorkerInstance {
             clearTimeout(timer);
             if (!settled) {
               settled = true;
+              this.scheduleIdleTerminate();
               resolve(true);
             }
           }
@@ -78,15 +113,13 @@ class StockfishWorkerInstance {
           clearTimeout(timer);
           if (!settled) {
             settled = true;
-            this.worker = null;
-            resolve(false);
+            this.failInit(resolve);
           }
         };
 
         worker.postMessage("uci");
       } catch {
-        this.worker = null;
-        resolve(false);
+        this.failInit(resolve);
       }
     });
 
@@ -145,6 +178,7 @@ class StockfishWorkerInstance {
         throw new Error("Analisis dibatalkan.");
       }
 
+      this.clearIdleTimer();
       const ok = await this.init();
       const worker = this.worker;
 
@@ -153,6 +187,7 @@ class StockfishWorkerInstance {
           fen,
           Math.min(3, Math.max(1, Math.ceil(depth / 4)))
         );
+        this.scheduleIdleTerminate();
         return {
           bestMoveUci: fallback.bestMoveUci,
           evalWhiteCp: fallback.evalWhiteCp,
@@ -281,6 +316,8 @@ class StockfishWorkerInstance {
         worker.addEventListener("message", onMessage);
         worker.postMessage(`position fen ${fen}`);
         worker.postMessage(`go depth ${depth} movetime ${moveTimeMs}`);
+      }).finally(() => {
+        this.scheduleIdleTerminate();
       });
     });
   }
@@ -293,6 +330,17 @@ function getPoolWorkers(concurrency: number): StockfishWorkerInstance[] {
   if (concurrency <= 1) return [primaryEngine];
   if (!secondaryEngine) secondaryEngine = new StockfishWorkerInstance();
   return [primaryEngine, secondaryEngine];
+}
+
+function getBotEngine(): StockfishWorkerInstance {
+  if (!secondaryEngine) secondaryEngine = new StockfishWorkerInstance();
+  return secondaryEngine;
+}
+
+export function disposeStockfishWorkers() {
+  primaryEngine.terminate();
+  secondaryEngine?.terminate();
+  secondaryEngine = null;
 }
 
 export async function evaluateWithStockfish(
@@ -434,7 +482,7 @@ export async function pickStockfishBotMove(
   // 3. Stockfish WASM Web Worker search (with UCI_Elo calibration for 1400–2400)
   if (!chosenMove) {
     const moveTimeMs = bot.elo >= 2000 ? 1050 : bot.elo >= 1200 ? 700 : 420;
-    const res = await primaryEngine.evaluate(fen, {
+    const res = await getBotEngine().evaluate(fen, {
       skillLevel: bot.skillLevel,
       elo: bot.elo,
       depth: bot.depth,

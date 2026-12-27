@@ -20,6 +20,7 @@ import {
   speakIndonesian,
   stopSpeaking,
 } from "@/lib/audio-manager";
+import { createPausableClock, createTimeoutTracker } from "@/lib/main-thread";
 import { useSsci } from "@/lib/store";
 import type {
   BoardHighlight,
@@ -268,10 +269,15 @@ export function BoardVisionView() {
   // Server history & leaderboard
   const [allSessions, setAllSessions] = useState<VisionSessionRecord[]>([]);
 
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timerRef = useRef<ReturnType<typeof createPausableClock> | null>(null);
+  const timeoutsRef = useRef(createTimeoutTracker());
+  const sessionOverRef = useRef(false);
   const scoreRef = useRef(0);
   const attemptsRef = useRef(0);
   const resultCardRef = useRef<HTMLElement | null>(null);
+  const finishSessionRef = useRef<(finalScore: number, finalAttempts: number, activeMode: VisionMode) => void>(
+    () => {}
+  );
 
   // Lock background page scrolling on mobile/Android while fullscreen board focus is active
   useEffect(() => {
@@ -303,8 +309,10 @@ export function BoardVisionView() {
 
   const finishSession = useCallback(
     async (finalScore: number, finalAttempts: number, activeMode: VisionMode) => {
+      if (sessionOverRef.current) return;
+      sessionOverRef.current = true;
       if (timerRef.current) {
-        clearInterval(timerRef.current);
+        timerRef.current.stop();
         timerRef.current = null;
       }
       stopSpeaking();
@@ -320,7 +328,7 @@ export function BoardVisionView() {
       recordVisionSession(activeMode, finalScore, xpEarned);
 
       if (typeof window !== "undefined") {
-        setTimeout(() => {
+        timeoutsRef.current.set(() => {
           resultCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
         }, 80);
       }
@@ -358,14 +366,39 @@ export function BoardVisionView() {
 
   // Cleanup timer on unmount
   useEffect(() => {
+    finishSessionRef.current = finishSession;
+  }, [finishSession]);
+
+  useEffect(() => {
+    const timeouts = timeoutsRef.current;
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+      timerRef.current?.stop();
+      timeouts.clearAll();
       stopSpeaking();
     };
   }, []);
 
+  useEffect(() => {
+    if (!running) return;
+    const onVis = () => timerRef.current?.syncVisibility();
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [running]);
+
+  useEffect(() => {
+    if (!running || timeLeft > 0 || sessionOverRef.current) return;
+    finishSessionRef.current(scoreRef.current, attemptsRef.current, mode);
+  }, [mode, running, timeLeft]);
+
+  useEffect(() => {
+    if (!running || timeLeft > 5 || timeLeft < 1) return;
+    playChessSfx("tick", soundMuted);
+  }, [running, soundMuted, timeLeft]);
+
   function startSession() {
-    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current?.stop();
+    timeoutsRef.current.clearAll();
+    sessionOverRef.current = false;
     const dur = mode === "piece_vision" ? 60 : mode === "fide_san" ? 90 : durationSec;
     setTimeLeft(dur);
     setScore(0);
@@ -401,18 +434,11 @@ export function BoardVisionView() {
       setPieceIdx(Math.floor(Math.random() * PIECE_VISION_POOL.length));
     }
 
-    timerRef.current = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          finishSession(scoreRef.current, attemptsRef.current, mode);
-          return 0;
-        }
-        if (prev <= 6) {
-          playChessSfx("tick", soundMuted);
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    const clock = createPausableClock(() => {
+      setTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    });
+    timerRef.current = clock;
+    clock.start();
   }
 
   // Mode 1 square click
@@ -442,14 +468,14 @@ export function BoardVisionView() {
           rate: 1.15,
         });
       }
-      setTimeout(() => setFlashHighlights([]), 240);
+      timeoutsRef.current.set(() => setFlashHighlights([]), 240);
     } else {
       playChessSfx("error", soundMuted);
       setFlashHighlights([
         { square: sq, color: "red" },
         { square: targetSq, color: "green" },
       ]);
-      setTimeout(() => setFlashHighlights([]), 500);
+      timeoutsRef.current.set(() => setFlashHighlights([]), 500);
     }
   }
 
@@ -486,7 +512,7 @@ export function BoardVisionView() {
       if (sanIndex + 1 >= sanOrder.length) {
         finishSession(nextScore, nextAttempts, "fide_san");
       } else {
-        setTimeout(() => {
+        timeoutsRef.current.set(() => {
           setSanIndex((i) => i + 1);
           setSanStatusText(null);
         }, 420);
@@ -527,7 +553,7 @@ export function BoardVisionView() {
       playChessSfx("success", soundMuted);
       setFlashHighlights([{ square: sq, color: "green" }]);
       setPieceFeedback(`Tepat! Kotak ${sq} adalah jawaban yang benar!`);
-      setTimeout(() => {
+      timeoutsRef.current.set(() => {
         setFlashHighlights([]);
         setPieceFeedback(null);
         setPieceIdx((i) => (i + 1) % PIECE_VISION_POOL.length);
@@ -541,7 +567,7 @@ export function BoardVisionView() {
       setPieceFeedback(
         `Belum aman/tepat! Contoh jawaban yang benar: ${currentPieceChallenge.validSquares[0]}.`
       );
-      setTimeout(() => {
+      timeoutsRef.current.set(() => {
         setFlashHighlights([]);
       }, 650);
     }

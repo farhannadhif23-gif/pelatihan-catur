@@ -9,20 +9,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  INITIAL_ASSIGNMENTS,
-  INITIAL_CLASSES,
-  INITIAL_COACHES,
-  SEED_DRILLS,
-  SEED_LESSONS,
-  SEED_PUZZLES,
-} from "@/data/curriculum";
-import type { AuthRole } from "@/lib/auth";
 import type { WorkspaceSnapshotPayload } from "@/lib/workspace-snapshot";
-import {
-  validatePuzzleFide,
-  verifyPuzzleTacticsSync,
-} from "@/lib/puzzle-validator";
 import {
   computeUpdatedStreak,
   formatRelativeLastActive,
@@ -35,70 +22,62 @@ import {
   type ClassRoom,
   type CoachProfile,
   type Lesson,
-  type PracticeDrill,
   type PuzzleTheme,
   type StudentRecord,
   type TacticalPuzzle,
   type UserRole,
   type VisionMode,
 } from "@/types/ssci";
+import {
+  ALL_SEED_FILL_KEYS,
+  DEFAULT_PREFS,
+  applyAuditedPuzzles,
+  applyCurriculumSeeds,
+  applyLocalMirror,
+  applyWorkspaceSnapshot,
+  auditPuzzle,
+  buildCurriculumSeed,
+  createBaseState,
+  isMirrorUsable,
+  mergeLessonsWithSeeds,
+  mergePuzzlesWithSeeds,
+  parseStoredPrefs,
+  prepareWorkspaceSave,
+  readLocalMirror,
+  runTimeSliced,
+} from "@/lib/store-helpers";
+import type {
+  CurriculumSeed,
+  InitialSessionHint,
+  LocalMirror,
+  PersistedState,
+  PuzzleAuditProgress,
+  PuzzleAuditSummary,
+  PuzzleVerifier,
+  SeedFillKey,
+  StorageMode,
+  SyncStatus,
+  UserLocalPrefs,
+  WorkspaceSyncPayload,
+} from "@/lib/store-helpers";
+
+export type { AuditLogEntry, InitialSessionHint } from "@/lib/store-helpers";
 
 const STORAGE_KEY = "ssci_learn_state_v5";
 const PREFS_KEY = "ssci_learn_user_prefs_v4";
 
-export interface AuditLogEntry {
-  id: string;
-  timestamp: string;
-  actor: string;
-  action: string;
-  detail: string;
-}
+// ============================ CONTEXTS ============================
+// Split so that a save-status, preference or audit-progress change re-renders only the
+// consumers that read it, instead of every `useSsci()` consumer including the shell.
 
-interface UserLocalPrefs {
-  soundMuted: boolean;
-  ttsEnabled: boolean;
-  boardTheme: BoardTheme;
-}
-
-interface PersistedState {
-  role: UserRole;
-  activeStudentId: string;
-  globalAiDailyLimit: number;
-  lessons: Lesson[];
-  puzzles: TacticalPuzzle[];
-  archivedLessonIds: string[];
-  archivedPuzzleIds: string[];
-  drills: PracticeDrill[];
-  classes: ClassRoom[];
-  coaches: CoachProfile[];
-  assignments: Assignment[];
-  students: StudentRecord[];
-  auditLogs: AuditLogEntry[];
-}
-
-export interface InitialSessionHint {
-  id: string;
-  role: AuthRole;
-  studentId?: string;
-}
-
-interface SsciContextValue extends PersistedState {
+interface WorkspaceContextValue extends PersistedState {
   activeStudent: StudentRecord;
   activeClass: ClassRoom;
   workspaceReady: boolean;
   workspaceLoadFailed: boolean;
   retryWorkspaceLoad: () => void;
-  syncStatus: "idle" | "saving" | "saved" | "error";
-  retryWorkspaceSync: () => void;
-  storageMode: "postgresql" | "local-server-json";
-  soundMuted: boolean;
-  ttsEnabled: boolean;
-  boardTheme: BoardTheme;
   setRole: (role: UserRole) => void;
   setActiveStudentId: (id: string) => void;
-  toggleSoundMuted: () => void;
-  toggleTtsEnabled: () => void;
-  setBoardTheme: (theme: BoardTheme) => void;
   syncAiQuotaFromServer: (used: number, limit: number) => void;
   completeLesson: (lessonId: string, stars: number, xpReward: number) => void;
   recordPuzzleAttempt: (
@@ -111,7 +90,8 @@ interface SsciContextValue extends PersistedState {
   recordRetryBlunderSolved: (xpReward?: number) => void;
   recordSrsReviewCompleted: (xpReward?: number) => void;
   recordVisionSession: (mode: VisionMode, score: number, xpReward?: number) => void;
-  auditAllPuzzles: () => { total: number; passed: number; flagged: number };
+  /** Runs incrementally and resolves with the true counts once every puzzle has been checked. */
+  auditAllPuzzles: () => Promise<PuzzleAuditSummary>;
   completeDrill: (drillId: string, xpReward: number) => void;
   recordSparringWin: (botId: string, xpReward?: number) => void;
   consumeAiCoachQuota: () => boolean;
@@ -154,35 +134,96 @@ interface SsciContextValue extends PersistedState {
   resetDemoData: () => void;
 }
 
-const DEFAULT_PREFS: UserLocalPrefs = {
-  soundMuted: false,
-  ttsEnabled: true,
-  boardTheme: "wood",
-};
+export interface SsciPrefsContextValue {
+  soundMuted: boolean;
+  ttsEnabled: boolean;
+  boardTheme: BoardTheme;
+  toggleSoundMuted: () => void;
+  toggleTtsEnabled: () => void;
+  setBoardTheme: (theme: BoardTheme) => void;
+}
 
-const DEFAULT_STATE: PersistedState = {
-  role: "student",
-  activeStudentId: "",
-  globalAiDailyLimit: 8,
-  lessons: SEED_LESSONS,
-  puzzles: SEED_PUZZLES,
-  archivedLessonIds: [],
-  archivedPuzzleIds: [],
-  drills: SEED_DRILLS,
-  classes: INITIAL_CLASSES,
-  coaches: INITIAL_COACHES,
-  assignments: INITIAL_ASSIGNMENTS,
-  students: [],
-  auditLogs: [
-    {
-      id: "log-init-1",
-      timestamp: "2026-12-07 09:00",
-      actor: "Admin SSCI",
-      action: "Inisialisasi Portal",
-      detail: `Kurikulum aktif (${SEED_LESSONS.length} Materi, ${SEED_PUZZLES.length} Puzzle terverifikasi, ${SEED_DRILLS.length} Drill).`,
-    },
-  ],
-};
+export interface SsciSyncContextValue {
+  syncStatus: SyncStatus;
+  retryWorkspaceSync: () => void;
+}
+
+export interface SsciStorageModeContextValue {
+  storageMode: StorageMode;
+}
+
+export interface SsciPuzzleAuditContextValue {
+  puzzleAudit: PuzzleAuditProgress | null;
+  cancelPuzzleAudit: () => void;
+}
+
+/** What the workspace provider needs from the sync provider; stable across status changes. */
+interface SsciSyncActionsContextValue {
+  setSyncStatus: (status: SyncStatus) => void;
+  syncAttempt: number;
+}
+
+/** The shape `useSsci()` has always exposed, minus the save status (see `useSsciSyncStatus`). */
+type SsciContextValue = WorkspaceContextValue &
+  SsciPrefsContextValue &
+  SsciStorageModeContextValue;
+
+const SsciContext = createContext<WorkspaceContextValue | null>(null);
+const SsciPrefsContext = createContext<SsciPrefsContextValue | null>(null);
+const SsciSyncContext = createContext<SsciSyncContextValue | null>(null);
+const SsciSyncActionsContext = createContext<SsciSyncActionsContextValue | null>(null);
+const SsciStorageModeContext = createContext<SsciStorageModeContextValue | null>(null);
+const SsciPuzzleAuditContext = createContext<SsciPuzzleAuditContextValue | null>(null);
+
+// ============================ ON-DEMAND MODULES ============================
+// The seed curriculum (~160 kB minified) and the chess verifier (chess.js + alpha-beta)
+// used to be static imports here and landed in the first-load JS of every signed-in
+// route. Both are fetched only when actually needed.
+
+let curriculumSeed: CurriculumSeed | null = null;
+let curriculumPromise: Promise<CurriculumSeed> | null = null;
+
+function loadCurriculum(): Promise<CurriculumSeed> {
+  curriculumPromise ??= import(/* webpackPrefetch: true */ "@/data/curriculum")
+    .then((module) => (curriculumSeed = buildCurriculumSeed(module)))
+    .catch((error: unknown) => {
+      // Do not cache a failed chunk load: "Muat Ulang Data" must be able to retry it.
+      curriculumPromise = null;
+      throw error;
+    });
+  return curriculumPromise;
+}
+
+let verifierPromise: Promise<PuzzleVerifier> | null = null;
+
+function loadPuzzleVerifier(): Promise<PuzzleVerifier> {
+  verifierPromise ??= import("@/lib/puzzle-validator")
+    .then((module) => ({
+      validatePuzzleFide: module.validatePuzzleFide,
+      verifyPuzzleTacticsSync: module.verifyPuzzleTacticsSync,
+    }))
+    .catch((error: unknown) => {
+      verifierPromise = null;
+      throw error;
+    });
+  return verifierPromise;
+}
+
+function writeLocalMirror(mirror: LocalMirror): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(mirror));
+  } catch {
+    // Server persistence proceeds even if local storage is unavailable.
+  }
+}
+
+function clearLocalMirror(): void {
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 const EMPTY_STUDENT: StudentRecord = {
   id: "", username: "", name: "Siswa SSCI", age: 0, classId: "",
@@ -191,22 +232,6 @@ const EMPTY_STUDENT: StudentRecord = {
   themeStats: createEmptyThemeStats(), assignmentProgress: {}, earnedBadgeIds: [],
   aiCoachQuotaUsedToday: 0, aiCoachDailyLimit: 8,
 };
-
-function diffStudents(before: StudentRecord[], after: StudentRecord[]) {
-  const previous = new Map(before.map((student) => [student.id, student]));
-  const currentIds = new Set(after.map((student) => student.id));
-  const upserts = after.flatMap((student) => {
-    const old = previous.get(student.id);
-    if (!old) return [student];
-    const entries = Object.entries(student).filter(([key, value]) =>
-      key !== "id" && JSON.stringify(value) !== JSON.stringify(old[key as keyof StudentRecord])
-    );
-    return entries.length ? [{ id: student.id, ...Object.fromEntries(entries) }] : [];
-  });
-  return { upserts, deletedIds: before.filter((student) => !currentIds.has(student.id)).map((student) => student.id) };
-}
-
-const SsciContext = createContext<SsciContextValue | null>(null);
 
 function applyActivityStreak(stu: StudentRecord): Pick<
   StudentRecord,
@@ -226,136 +251,6 @@ function applyActivityStreak(stu: StudentRecord): Pick<
     lastActiveDate: next.lastActiveDate,
     lastActive: formatRelativeLastActive(next.lastActiveDate, "Hari ini", today),
   };
-}
-
-function normalizeLegacyLessonTrack(lesson: Lesson): Lesson {
-  const rawTrack = lesson.track as string;
-  if (rawTrack === "Endgame & Strategi") {
-    return { ...lesson, track: "Taktik Dasar" };
-  }
-  return lesson;
-}
-
-function mergeLessonsWithSeeds(
-  savedLessons: Lesson[] | undefined,
-  archivedIds: string[]
-): Lesson[] {
-  const archived = new Set(archivedIds);
-  const custom = (savedLessons ?? [])
-    .filter((l) => l.source === "coach_custom")
-    .map(normalizeLegacyLessonTrack);
-  const seeds = SEED_LESSONS.filter((s) => !archived.has(s.id));
-  return [...custom, ...seeds];
-}
-
-const SEED_PUZZLE_ID_SET = new Set(SEED_PUZZLES.map((p) => p.id));
-
-function applyWorkspaceSnapshot(
-  prev: PersistedState,
-  data: {
-    storageMode?: "postgresql" | "local-server-json";
-    workspace?: Partial<PersistedState> | Record<string, unknown> | null;
-    aiQuota?: { used: number; limit: number };
-  },
-  initialSession: InitialSessionHint
-): { nextState: PersistedState; syncedStudents: StudentRecord[] | null } {
-  if (data.workspace && typeof data.workspace === "object") {
-    const ws = data.workspace as Partial<PersistedState>;
-    const archivedLessons = Array.isArray(ws.archivedLessonIds)
-      ? ws.archivedLessonIds
-      : [];
-    const archivedPuzzles = Array.isArray(ws.archivedPuzzleIds)
-      ? ws.archivedPuzzleIds
-      : [];
-    const baseStudents = Array.isArray(ws.students) ? ws.students : prev.students;
-    const nextStudents = baseStudents.map((s) => {
-      const updated: StudentRecord = {
-        ...s,
-        lastActive: formatRelativeLastActive(s.lastActiveDate, s.lastActive),
-      };
-      if (
-        data.aiQuota &&
-        initialSession.studentId &&
-        s.id === initialSession.studentId
-      ) {
-        updated.aiCoachQuotaUsedToday = data.aiQuota.used;
-        updated.aiCoachDailyLimit = data.aiQuota.limit;
-      }
-      return updated;
-    });
-
-    return {
-      syncedStudents: baseStudents,
-      nextState: {
-        ...prev,
-        ...ws,
-        role: initialSession.role,
-        activeStudentId:
-          initialSession.role === "student"
-            ? initialSession.studentId ?? initialSession.id
-            : nextStudents.some((s) => s.id === prev.activeStudentId)
-              ? prev.activeStudentId
-              : nextStudents[0]?.id ?? "",
-        archivedLessonIds: archivedLessons,
-        archivedPuzzleIds: archivedPuzzles,
-        lessons: mergeLessonsWithSeeds(ws.lessons, archivedLessons),
-        puzzles: mergePuzzlesWithSeeds(ws.puzzles, archivedPuzzles),
-        drills: SEED_DRILLS,
-        students: nextStudents,
-        classes: ws.classes ?? prev.classes,
-        coaches: ws.coaches ?? prev.coaches,
-        assignments: ws.assignments ?? prev.assignments,
-        auditLogs:
-          initialSession.role === "admin"
-            ? ws.auditLogs?.length
-              ? ws.auditLogs
-              : prev.auditLogs
-            : [],
-      },
-    };
-  }
-
-  if (data.aiQuota && initialSession.studentId) {
-    return {
-      syncedStudents: null,
-      nextState: {
-        ...prev,
-        globalAiDailyLimit: data.aiQuota.limit,
-        students: prev.students.map((s) =>
-          s.id === initialSession.studentId
-            ? {
-                ...s,
-                aiCoachQuotaUsedToday: data.aiQuota!.used,
-                aiCoachDailyLimit: data.aiQuota!.limit,
-              }
-            : s
-        ),
-      },
-    };
-  }
-
-  return { syncedStudents: null, nextState: prev };
-}
-
-function mergePuzzlesWithSeeds(
-  savedPuzzles: TacticalPuzzle[] | undefined,
-  archivedIds: string[]
-): TacticalPuzzle[] {
-  const archived = new Set(archivedIds);
-  const savedMap = new Map<string, TacticalPuzzle>();
-  for (const p of savedPuzzles ?? []) {
-    if (p?.id) savedMap.set(p.id, p);
-  }
-  // Preserve ALL non-seed puzzles regardless of source (ssci_custom, lichess_cc0, chesscom)
-  const customOrImported = (savedPuzzles ?? []).filter(
-    (p) => p?.id && !SEED_PUZZLE_ID_SET.has(p.id) && !archived.has(p.id)
-  );
-  // Keep seed puzzles fresh from source code unless explicitly edited by Admin
-  const seeds = SEED_PUZZLES.filter((s) => !archived.has(s.id)).map((seed) => {
-    const saved = savedMap.get(seed.id);
-    return saved?.editedByAdmin ? saved : seed;
-  });
-  return [...customOrImported, ...seeds];
 }
 
 function syncBadgesAndAssignments(
@@ -446,7 +341,92 @@ function nowStamp(): string {
   )}:${pad(d.getMinutes())}`;
 }
 
-export function SsciProvider({
+// ============================ LOCAL PREFERENCES ============================
+
+function LocalPrefsProvider({ children }: { children: React.ReactNode }) {
+  const [prefs, setPrefs] = useState<UserLocalPrefs>(DEFAULT_PREFS);
+  // The write effect runs in the very commit that reads localStorage, while `prefs` still
+  // holds the defaults. Skip it until that read has completed, otherwise the stored
+  // preferences are overwritten before they are ever applied.
+  const [prefsRead, setPrefsRead] = useState(false);
+
+  useEffect(() => {
+    let stored: UserLocalPrefs | null = null;
+    try {
+      stored = parseStoredPrefs(window.localStorage.getItem(PREFS_KEY));
+    } catch {
+      // Storage unavailable: keep defaults.
+    }
+    setPrefsRead(true);
+    if (stored) setPrefs(stored);
+  }, []);
+
+  useEffect(() => {
+    if (!prefsRead) return;
+    try {
+      window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    } catch {
+      // ignore
+    }
+  }, [prefs, prefsRead]);
+
+  const toggleSoundMuted = useCallback(() => {
+    setPrefs((p) => ({ ...p, soundMuted: !p.soundMuted }));
+  }, []);
+
+  const toggleTtsEnabled = useCallback(() => {
+    setPrefs((p) => ({ ...p, ttsEnabled: !p.ttsEnabled }));
+  }, []);
+
+  const setBoardTheme = useCallback((boardTheme: BoardTheme) => {
+    setPrefs((p) => ({ ...p, boardTheme }));
+  }, []);
+
+  const value = useMemo<SsciPrefsContextValue>(
+    () => ({
+      soundMuted: prefs.soundMuted,
+      ttsEnabled: prefs.ttsEnabled,
+      boardTheme: prefs.boardTheme,
+      toggleSoundMuted,
+      toggleTtsEnabled,
+      setBoardTheme,
+    }),
+    [prefs.soundMuted, prefs.ttsEnabled, prefs.boardTheme, toggleSoundMuted, toggleTtsEnabled, setBoardTheme]
+  );
+
+  return <SsciPrefsContext.Provider value={value}>{children}</SsciPrefsContext.Provider>;
+}
+
+// ============================ SAVE STATUS ============================
+
+function SyncStatusProvider({ children }: { children: React.ReactNode }) {
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("idle");
+  const [syncAttempt, setSyncAttempt] = useState(0);
+  const retryWorkspaceSync = useCallback(
+    () => setSyncAttempt((value) => value + 1),
+    []
+  );
+  // The workspace provider only consumes the actions context, whose value changes on an
+  // explicit retry but never on a status change.
+  const actions = useMemo<SsciSyncActionsContextValue>(
+    () => ({ setSyncStatus, syncAttempt }),
+    [syncAttempt]
+  );
+  const value = useMemo<SsciSyncContextValue>(
+    () => ({ syncStatus, retryWorkspaceSync }),
+    [syncStatus, retryWorkspaceSync]
+  );
+
+  return (
+    <SsciSyncActionsContext.Provider value={actions}>
+      <SsciSyncContext.Provider value={value}>{children}</SsciSyncContext.Provider>
+    </SsciSyncActionsContext.Provider>
+  );
+}
+
+// ============================ WORKSPACE ============================
+
+function WorkspaceProvider({
   children,
   initialSession = null,
   initialWorkspace = null,
@@ -456,36 +436,38 @@ export function SsciProvider({
   initialWorkspace?: WorkspaceSnapshotPayload | null;
 }) {
   const initialApplied = useMemo(() => {
-    const base: PersistedState = {
-      ...DEFAULT_STATE,
-      role: initialSession?.role ?? "student",
-      activeStudentId: initialSession?.studentId ?? DEFAULT_STATE.activeStudentId,
-    };
+    const base = createBaseState(curriculumSeed, initialSession);
     if (initialWorkspace && initialSession) {
-      return applyWorkspaceSnapshot(base, initialWorkspace, initialSession);
+      return applyWorkspaceSnapshot(base, initialWorkspace, initialSession, curriculumSeed);
     }
-    return { nextState: base, syncedStudents: null };
+    return {
+      nextState: base,
+      syncedStudents: null,
+      pendingSeedKeys: [...ALL_SEED_FILL_KEYS] as SeedFillKey[],
+    };
   }, [initialSession, initialWorkspace]);
 
   const [state, setState] = useState<PersistedState>(initialApplied.nextState);
-  const [prefs, setPrefs] = useState<UserLocalPrefs>(DEFAULT_PREFS);
   const [hydrated, setHydrated] = useState(
     () => Boolean(initialWorkspace && initialSession)
   );
-  const [storageMode, setStorageMode] = useState<
-    "postgresql" | "local-server-json"
-  >(() => initialWorkspace?.storageMode ?? "local-server-json");
+  // Views wait for the seed curriculum as well as for the server data.
+  const [curriculumReady, setCurriculumReady] = useState(() => curriculumSeed !== null);
+  const [curriculumLoadFailed, setCurriculumLoadFailed] = useState(false);
+  const [storageMode, setStorageMode] = useState<StorageMode>(
+    () => initialWorkspace?.storageMode ?? "local-server-json"
+  );
 
   const [workspaceLoadFailed, setWorkspaceLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [syncAttempt, setSyncAttempt] = useState(0);
-  const [syncStatus, setSyncStatus] = useState<SsciContextValue["syncStatus"]>("idle");
+  const [puzzleAudit, setPuzzleAudit] = useState<PuzzleAuditProgress | null>(null);
+
+  const syncActions = useContext(SsciSyncActionsContext);
+  if (!syncActions) throw new Error("useSsci must be used inside SsciProvider");
+  const { setSyncStatus, syncAttempt } = syncActions;
+
   const retryWorkspaceLoad = useCallback(
     () => setLoadAttempt((value) => value + 1),
-    []
-  );
-  const retryWorkspaceSync = useCallback(
-    () => setSyncAttempt((value) => value + 1),
     []
   );
   const revision = useRef(0);
@@ -494,38 +476,46 @@ export function SsciProvider({
   const lastSavedStudents = useRef<StudentRecord[]>(
     initialApplied.syncedStudents ?? []
   );
+  // Which slices still owe their seed fallback because the curriculum chunk was not loaded yet.
+  const pendingSeedKeys = useRef<readonly SeedFillKey[]>(initialApplied.pendingSeedKeys);
+  const mounted = useRef(true);
+  const auditRun = useRef<Promise<PuzzleAuditSummary> | null>(null);
+  const auditStop = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  // 1. Load per-user audio/theme prefs (strictly local per browser, never shared globally!)
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(PREFS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<UserLocalPrefs>;
-        setPrefs({
-          soundMuted: Boolean(parsed.soundMuted),
-          ttsEnabled: parsed.ttsEnabled !== false,
-          boardTheme:
-            parsed.boardTheme === "green" || parsed.boardTheme === "blue"
-              ? parsed.boardTheme
-              : "wood",
-        });
-      }
-    } catch {
-      // ignore
-    }
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      auditStop.current = true;
+    };
   }, []);
 
+  // 0. Merge the seed curriculum once its chunk arrives. It is re-merged on top of whatever
+  // the server already supplied, so snapshot and curriculum may arrive in either order.
   useEffect(() => {
-    try {
-      window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-    } catch {
-      // ignore
+    if (curriculumSeed) {
+      setCurriculumReady(true);
+      return;
     }
-  }, [prefs]);
+    let cancelled = false;
+    setCurriculumLoadFailed(false);
+    loadCurriculum()
+      .then((seeds) => {
+        if (cancelled) return;
+        setState((prev) => applyCurriculumSeeds(prev, seeds, pendingSeedKeys.current));
+        setCurriculumReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) setCurriculumLoadFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadAttempt]);
 
-  // 2. Hydrate workspace ONLY from server when authenticated (skip redundant fetch when SSR snapshot exists!)
+  // 1. Hydrate workspace ONLY from server when authenticated (skip redundant fetch when SSR snapshot exists!)
   useEffect(() => {
     let cancelled = false;
     setWorkspaceLoadFailed(false);
@@ -535,40 +525,15 @@ export function SsciProvider({
         if (!initialSession) {
           window.localStorage.removeItem(STORAGE_KEY);
         } else {
-          const parsed = JSON.parse(saved) as Partial<PersistedState> & {
-            sessionOwnerId?: string;
-          };
-          const sameOwner = parsed.sessionOwnerId === initialSession.id;
-          const studentRoleSpoof =
-            initialSession.role === "student" && parsed.role !== "student";
-          if (!sameOwner || studentRoleSpoof) {
+          const parsed = readLocalMirror(saved);
+          if (parsed && !isMirrorUsable(parsed, initialSession)) {
             window.localStorage.removeItem(STORAGE_KEY);
-          } else if (!initialWorkspace) {
-            const archivedLessons = Array.isArray(parsed.archivedLessonIds)
-              ? parsed.archivedLessonIds
-              : [];
-            const archivedPuzzles = Array.isArray(parsed.archivedPuzzleIds)
-              ? parsed.archivedPuzzleIds
-              : [];
-            setState((prev) => ({
-              ...prev,
-              ...parsed,
-              archivedLessonIds: archivedLessons,
-              archivedPuzzleIds: archivedPuzzles,
-              lessons: mergeLessonsWithSeeds(parsed.lessons, archivedLessons),
-              puzzles: mergePuzzlesWithSeeds(parsed.puzzles, archivedPuzzles),
-              drills: SEED_DRILLS,
-              students: initialSession.role === "admin"
-                ? parsed.students ?? prev.students
-                : (parsed.students ?? []).filter(({ id }) => id === (initialSession.studentId ?? initialSession.id)),
-              classes: parsed.classes?.length ? parsed.classes : prev.classes,
-              coaches: parsed.coaches?.length ? parsed.coaches : prev.coaches,
-              assignments: parsed.assignments ?? prev.assignments,
-              auditLogs:
-                initialSession.role === "admin" && parsed.auditLogs?.length
-                  ? parsed.auditLogs
-                  : [],
-            }));
+          } else if (parsed && !initialWorkspace) {
+            setState((prev) => {
+              const applied = applyLocalMirror(prev, parsed, initialSession, curriculumSeed);
+              pendingSeedKeys.current = applied.pendingSeedKeys;
+              return applied.nextState;
+            });
           }
         }
       }
@@ -591,25 +556,19 @@ export function SsciProvider({
         if (!res.ok) throw new Error("Workspace load failed");
         return res.json();
       })
-      .then(
-        (
-          data: {
-            storageMode?: "postgresql" | "local-server-json";
-            workspace?: Partial<PersistedState> | null;
-            aiQuota?: { used: number; limit: number };
-          } | null
-        ) => {
-          if (cancelled || !data) return;
-          if (data.storageMode) setStorageMode(data.storageMode);
-          setState((prev) => {
-            const applied = applyWorkspaceSnapshot(prev, data, initialSession);
-            if (applied.syncedStudents) {
-              lastSavedStudents.current = applied.syncedStudents;
-            }
-            return applied.nextState;
-          });
-        }
-      )
+      .then((data: WorkspaceSyncPayload | null) => {
+        if (cancelled || !data) return;
+        if (data.storageMode) setStorageMode(data.storageMode);
+        const seeds = curriculumSeed;
+        setState((prev) => {
+          const applied = applyWorkspaceSnapshot(prev, data, initialSession, seeds);
+          if (applied.syncedStudents) {
+            lastSavedStudents.current = applied.syncedStudents;
+          }
+          pendingSeedKeys.current = applied.pendingSeedKeys;
+          return applied.nextState;
+        });
+      })
       .then(() => { if (!cancelled) setHydrated(true); })
       .catch(() => { if (!cancelled) setWorkspaceLoadFailed(true); });
 
@@ -618,56 +577,35 @@ export function SsciProvider({
     };
   }, [initialSession, initialWorkspace, loadAttempt]);
 
+  // Only the pending slice is mirrored while a save is in flight (own record for students,
+  // changed slice for staff); the server owns the data afterwards, so the mirror is dropped.
   useEffect(() => {
     if (!hydrated || !initialSession || revision.current === savedRevision.current) return;
     const currentRevision = revision.current;
     const timer = setTimeout(() => {
       saveQueue.current = saveQueue.current.then(async () => {
         if (currentRevision !== revision.current || savedRevision.current === currentRevision) return;
-        const workspace = {
-          lessons: state.lessons.filter((lesson) => lesson.source === "coach_custom"),
-          puzzles: state.puzzles.filter((puzzle) => !SEED_PUZZLE_ID_SET.has(puzzle.id) || puzzle.editedByAdmin),
-          archivedLessonIds: state.archivedLessonIds,
-          archivedPuzzleIds: state.archivedPuzzleIds,
-          assignments: state.assignments,
-          classes: state.classes,
-          coaches: state.coaches,
-          globalAiDailyLimit: state.globalAiDailyLimit,
-          auditLogs: state.auditLogs,
-        };
-        const selfId = initialSession.studentId ?? initialSession.id;
-        const selfRecord = state.students.find((student) => student.id === selfId);
-        const staff = initialSession.role === "admin";
-        if (!staff && !selfRecord) return;
+        const prepared = prepareWorkspaceSave({
+          state,
+          session: initialSession,
+          seedPuzzleIds: curriculumSeed?.puzzleIds ?? null,
+          lastSavedStudents: lastSavedStudents.current,
+        });
+        if (!prepared) return;
 
         setSyncStatus("saving");
+        writeLocalMirror(prepared.mirror);
         try {
           const res = await fetch("/api/state/sync", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(staff
-              ? { scope: "staff_workspace", workspace: {
-                  ...workspace, studentChanges: diffStudents(lastSavedStudents.current, state.students),
-                } }
-              : { scope: "student_self", studentSelf: selfRecord }),
+            body: JSON.stringify(prepared.body),
           });
           if (!res.ok) throw new Error("Workspace save failed");
           savedRevision.current = currentRevision;
-          if (staff) lastSavedStudents.current = state.students;
-          if (currentRevision !== revision.current) return;
-
-          try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-              ...workspace,
-              sessionOwnerId: initialSession.id,
-              role: initialSession.role,
-              activeStudentId: state.activeStudentId,
-              students: staff ? state.students : [selfRecord],
-              auditLogs: staff ? state.auditLogs : [],
-            }));
-          } catch {
-            // Server persistence succeeded even if local storage is unavailable.
-          }
+          if (initialSession.role === "admin") lastSavedStudents.current = state.students;
+          // Newer edits are still queued behind this save: keep their pending mirror.
+          if (currentRevision === revision.current) clearLocalMirror();
           setSyncStatus("saved");
         } catch {
           if (currentRevision === revision.current) setSyncStatus("error");
@@ -675,7 +613,7 @@ export function SsciProvider({
       });
     }, 350);
     return () => clearTimeout(timer);
-  }, [state, hydrated, initialSession, syncAttempt]);
+  }, [state, hydrated, initialSession, syncAttempt, setSyncStatus]);
 
   const mutateState = useCallback(
     (updater: (prev: PersistedState) => PersistedState) => {
@@ -710,18 +648,6 @@ export function SsciProvider({
     setState((prev) =>
       prev.activeStudentId === activeStudentId ? prev : { ...prev, activeStudentId }
     );
-  }, []);
-
-  const toggleSoundMuted = useCallback(() => {
-    setPrefs((p) => ({ ...p, soundMuted: !p.soundMuted }));
-  }, []);
-
-  const toggleTtsEnabled = useCallback(() => {
-    setPrefs((p) => ({ ...p, ttsEnabled: !p.ttsEnabled }));
-  }, []);
-
-  const setBoardTheme = useCallback((boardTheme: BoardTheme) => {
-    setPrefs((p) => ({ ...p, boardTheme }));
   }, []);
 
   const syncAiQuotaFromServer = useCallback((used: number, limit: number) => {
@@ -999,34 +925,54 @@ export function SsciProvider({
     [updateActiveStudent]
   );
 
-  /** Synchronous computation BEFORE setState so caller receives TRUE counts (fixes 0/0 bug!) */
-  const auditAllPuzzles = useCallback(() => {
-    const currentPuzzles = stateRef.current.puzzles;
-    let passed = 0;
-    let flagged = 0;
-    const audited = currentPuzzles.map((p) => {
-      const fide = validatePuzzleFide(p.fen, p.moves);
-      const tac = fide.valid ? verifyPuzzleTacticsSync(p.fen, p.moves) : null;
-      const ok = fide.valid && tac !== null && tac.status !== "fail";
-      if (ok) {
-        passed++;
-        return {
-          ...p,
-          status: p.status === "draft" ? ("draft" as const) : ("published" as const),
-          isEngineVerified: true,
-          engineEvalCp: tac?.evalAfterCp,
-        };
+  // "Audit Semua Puzzle": a depth-3 search per puzzle costs hundreds of milliseconds, so the
+  // loop yields to the browser between puzzles (progress is exposed via useSsciPuzzleAudit)
+  // instead of blocking the tab for the whole bank. Results are committed once at the end,
+  // so the debounced save never uploads a half-audited bank.
+  const auditAllPuzzles = useCallback((): Promise<PuzzleAuditSummary> => {
+    // One run at a time: a second click joins the audit already in progress.
+    if (auditRun.current) return auditRun.current;
+    auditStop.current = false;
+    const run = (async () => {
+      const puzzles = stateRef.current.puzzles;
+      let passed = 0;
+      let flagged = 0;
+      const verifier = await loadPuzzleVerifier();
+      const { results } = await runTimeSliced(
+        puzzles,
+        (puzzle) => {
+          const outcome = auditPuzzle(puzzle, verifier);
+          if (outcome.passed) passed++;
+          else flagged++;
+          return outcome.puzzle;
+        },
+        {
+          onProgress: (done) => {
+            if (mounted.current) {
+              setPuzzleAudit({ done, total: puzzles.length, passed, flagged });
+            }
+          },
+          shouldCancel: () => auditStop.current,
+        }
+      );
+      if (mounted.current) {
+        if (results.length > 0) {
+          mutateState((prev) => applyAuditedPuzzles(prev, results));
+        }
+        setPuzzleAudit(null);
       }
-      flagged++;
-      return {
-        ...p,
-        status: "needs_review" as const,
-        isEngineVerified: false,
-      };
-    });
-    mutateState((prev) => ({ ...prev, puzzles: audited }));
-    return { total: currentPuzzles.length, passed, flagged };
+      return { total: puzzles.length, passed, flagged };
+    })();
+    const settle = () => {
+      auditRun.current = null;
+    };
+    run.then(settle, settle);
+    return run;
   }, [mutateState]);
+
+  const cancelPuzzleAudit = useCallback(() => {
+    auditStop.current = true;
+  }, []);
 
   const completeDrill = useCallback(
     (drillId: string, xpReward: number) => {
@@ -1120,7 +1066,7 @@ export function SsciProvider({
 
   const deleteLesson = useCallback(
     (lessonId: string) => {
-      const isSeed = SEED_LESSONS.some((s) => s.id === lessonId);
+      const isSeed = curriculumSeed?.lessonIds.has(lessonId) ?? false;
       mutateState((prev) => ({
         ...prev,
         lessons: prev.lessons.filter((l) => l.id !== lessonId),
@@ -1165,7 +1111,7 @@ export function SsciProvider({
 
   const deletePuzzle = useCallback(
     (puzzleId: string) => {
-      const isSeed = SEED_PUZZLE_ID_SET.has(puzzleId);
+      const isSeed = curriculumSeed?.puzzleIds.has(puzzleId) ?? false;
       mutateState((prev) => ({
         ...prev,
         puzzles: prev.puzzles.filter((p) => p.id !== puzzleId),
@@ -1433,10 +1379,10 @@ export function SsciProvider({
         archivedLessonIds: archivedLessons,
         archivedPuzzleIds: archivedPuzzles,
         lessons: Array.isArray(payload.lessons)
-          ? mergeLessonsWithSeeds(payload.lessons, archivedLessons)
+          ? mergeLessonsWithSeeds(payload.lessons, archivedLessons, curriculumSeed?.lessons ?? [])
           : prev.lessons,
         puzzles: Array.isArray(payload.puzzles)
-          ? mergePuzzlesWithSeeds(payload.puzzles, archivedPuzzles)
+          ? mergePuzzlesWithSeeds(payload.puzzles, archivedPuzzles, curriculumSeed?.puzzles ?? [])
           : prev.puzzles,
         globalAiDailyLimit:
           typeof payload.globalAiDailyLimit === "number"
@@ -1454,13 +1400,19 @@ export function SsciProvider({
   const resetDemoData = useCallback(() => {
     window.localStorage.removeItem(STORAGE_KEY);
     revision.current += 1;
-    setState((prev) => ({ ...DEFAULT_STATE, role: prev.role, students: prev.students, activeStudentId: prev.activeStudentId }));
+    setState((prev) => ({
+      ...createBaseState(curriculumSeed, null),
+      role: prev.role,
+      students: prev.students,
+      activeStudentId: prev.activeStudentId,
+    }));
   }, []);
 
   const activeStudent = useMemo(
     () =>
       state.students.find((s) => s.id === state.activeStudentId) ??
-      state.students[0] ?? EMPTY_STUDENT,
+      state.students[0] ??
+      EMPTY_STUDENT,
     [state.activeStudentId, state.students]
   );
 
@@ -1471,25 +1423,16 @@ export function SsciProvider({
     [state.classes, activeStudent.classId]
   );
 
-  const value = useMemo<SsciContextValue>(
+  const value = useMemo<WorkspaceContextValue>(
     () => ({
       ...state,
       activeStudent,
       activeClass,
-      workspaceReady: hydrated,
-      workspaceLoadFailed,
+      workspaceReady: hydrated && curriculumReady,
+      workspaceLoadFailed: workspaceLoadFailed || curriculumLoadFailed,
       retryWorkspaceLoad,
-      syncStatus,
-      retryWorkspaceSync,
-      storageMode,
-      soundMuted: prefs.soundMuted,
-      ttsEnabled: prefs.ttsEnabled,
-      boardTheme: prefs.boardTheme,
       setRole,
       setActiveStudentId,
-      toggleSoundMuted,
-      toggleTtsEnabled,
-      setBoardTheme,
       syncAiQuotaFromServer,
       completeLesson,
       recordPuzzleAttempt,
@@ -1529,19 +1472,12 @@ export function SsciProvider({
       activeStudent,
       activeClass,
       hydrated,
+      curriculumReady,
       workspaceLoadFailed,
+      curriculumLoadFailed,
       retryWorkspaceLoad,
-      syncStatus,
-      retryWorkspaceSync,
-      storageMode,
-      prefs.soundMuted,
-      prefs.ttsEnabled,
-      prefs.boardTheme,
       setRole,
       setActiveStudentId,
-      toggleSoundMuted,
-      toggleTtsEnabled,
-      setBoardTheme,
       syncAiQuotaFromServer,
       completeLesson,
       recordPuzzleAttempt,
@@ -1578,11 +1514,94 @@ export function SsciProvider({
     ]
   );
 
-  return <SsciContext.Provider value={value}>{children}</SsciContext.Provider>;
+  const storageModeValue = useMemo<SsciStorageModeContextValue>(
+    () => ({ storageMode }),
+    [storageMode]
+  );
+  const puzzleAuditValue = useMemo<SsciPuzzleAuditContextValue>(
+    () => ({ puzzleAudit, cancelPuzzleAudit }),
+    [puzzleAudit, cancelPuzzleAudit]
+  );
+
+  return (
+    <SsciContext.Provider value={value}>
+      <SsciStorageModeContext.Provider value={storageModeValue}>
+        <SsciPuzzleAuditContext.Provider value={puzzleAuditValue}>
+          {children}
+        </SsciPuzzleAuditContext.Provider>
+      </SsciStorageModeContext.Provider>
+    </SsciContext.Provider>
+  );
 }
 
-export function useSsci() {
+export function SsciProvider({
+  children,
+  initialSession = null,
+  initialWorkspace = null,
+}: {
+  children: React.ReactNode;
+  initialSession?: InitialSessionHint | null;
+  initialWorkspace?: WorkspaceSnapshotPayload | null;
+}) {
+  return (
+    <LocalPrefsProvider>
+      <SyncStatusProvider>
+        <WorkspaceProvider
+          initialSession={initialSession}
+          initialWorkspace={initialWorkspace}
+        >
+          {children}
+        </WorkspaceProvider>
+      </SyncStatusProvider>
+    </LocalPrefsProvider>
+  );
+}
+
+// ============================ HOOKS ============================
+
+/** Workspace state and actions. Re-renders only when workspace data changes. */
+export function useSsciWorkspace(): WorkspaceContextValue {
   const ctx = useContext(SsciContext);
   if (!ctx) throw new Error("useSsci must be used inside SsciProvider");
   return ctx;
+}
+
+export function useSsciPrefs(): SsciPrefsContextValue {
+  const ctx = useContext(SsciPrefsContext);
+  if (!ctx) throw new Error("useSsciPrefs must be used inside SsciProvider");
+  return ctx;
+}
+
+/** Save indicator and manual retry; the only consumers re-rendered by a save-status change. */
+export function useSsciSyncStatus(): SsciSyncContextValue {
+  const ctx = useContext(SsciSyncContext);
+  if (!ctx) throw new Error("useSsciSyncStatus must be used inside SsciProvider");
+  return ctx;
+}
+
+export function useSsciStorageMode(): SsciStorageModeContextValue {
+  const ctx = useContext(SsciStorageModeContext);
+  if (!ctx) throw new Error("useSsciStorageMode must be used inside SsciProvider");
+  return ctx;
+}
+
+/** Progress of "Audit Semua Puzzle" (`null` when no audit is running). */
+export function useSsciPuzzleAudit(): SsciPuzzleAuditContextValue {
+  const ctx = useContext(SsciPuzzleAuditContext);
+  if (!ctx) throw new Error("useSsciPuzzleAudit must be used inside SsciProvider");
+  return ctx;
+}
+
+/**
+ * Workspace data + local preferences + storage mode. It no longer tracks the save status:
+ * read that from `useSsciSyncStatus()` so saves do not re-render the component.
+ */
+export function useSsci(): SsciContextValue {
+  const workspace = useSsciWorkspace();
+  const prefs = useSsciPrefs();
+  const storageMode = useSsciStorageMode();
+  return useMemo(
+    () => ({ ...workspace, ...prefs, ...storageMode }),
+    [workspace, prefs, storageMode]
+  );
 }

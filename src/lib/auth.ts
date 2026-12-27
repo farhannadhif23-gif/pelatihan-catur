@@ -10,6 +10,7 @@ import { INITIAL_CLASSES } from "@/data/curriculum";
 import { getWorkspaceStudents } from "@/lib/db/repository";
 import { makeStudentRecord } from "@/data/student-roster";
 import { logWarn } from "@/lib/server/errors";
+import { SESSION_COOKIE_NAME, verifySessionTokenOffline } from "@/lib/session-token";
 
 export type AuthRole = "student" | "admin";
 
@@ -71,7 +72,7 @@ interface NewAccountInput {
 
 type NewStudentDetails = Map<string, Pick<NewAccountInput, "age" | "classId">>;
 
-export const SESSION_COOKIE_NAME = "ssci_session";
+export { SESSION_COOKIE_NAME };
 export const SESSION_MAX_AGE_REMEMBER = 60 * 60 * 24 * 30; // 30 days
 export const SESSION_MAX_AGE_SHORT = 60 * 60 * 24; // 24 hours
 
@@ -791,40 +792,16 @@ export function signSessionToken(
 export async function verifySessionToken(
   token: string | undefined
 ): Promise<SessionUser | null> {
-  if (!token) return null;
-  const parts = token.split(".");
-  if (parts.length !== 2) return null;
-  const [encoded, sig] = parts;
-  const expectedSig = crypto
-    .createHmac("sha256", getSecret())
-    .update(encoded)
-    .digest("base64url");
-
-  const sigBuf = Buffer.from(sig);
-  const expectedBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expectedBuf.length) return null;
-  if (!crypto.timingSafeEqual(sigBuf, expectedBuf)) return null;
+  // Signature + expiry, the same check middleware runs before this live lookup.
+  const claimed = await verifySessionTokenOffline(token, getSecret());
+  if (!claimed) return null;
 
   try {
-    const parsed = JSON.parse(
-      Buffer.from(encoded, "base64url").toString("utf8")
-    ) as SessionPayload;
-    if (!parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
-      return null;
-    }
-    if (!parsed.user?.username || !parsed.user?.id) return null;
-
     // Live verification: bind session strictly to account ID + active status + sessionVersion!
-    const liveAcc = await findAccount(
-      canonicalizeUsername(parsed.user.username)
-    );
+    const liveAcc = await findAccount(canonicalizeUsername(claimed.username));
     if (!liveAcc || !liveAcc.isActive) return null;
-    if (liveAcc.id !== parsed.user.id) return null;
-    const tokenVer =
-      typeof parsed.user.sessionVersion === "number"
-        ? parsed.user.sessionVersion
-        : 1;
-    if ((liveAcc.sessionVersion ?? 1) !== tokenVer) return null;
+    if (liveAcc.id !== claimed.id) return null;
+    if ((liveAcc.sessionVersion ?? 1) !== claimed.sessionVersion) return null;
 
     return {
       id: liveAcc.id,

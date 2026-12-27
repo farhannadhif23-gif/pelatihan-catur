@@ -98,6 +98,21 @@ export function moveAccuracyFromWinDrop(winDrop: number): number {
   return Math.max(0, Math.min(100, raw));
 }
 
+/** Sacrifice scan is only useful when the ply could still be labelled brilliant. */
+export function needsSacrificeCheck(params: {
+  cpl: number;
+  isBestMove: boolean;
+  evalBeforeForMover: number;
+  evalAfterForMover: number;
+}): boolean {
+  const { cpl, isBestMove, evalBeforeForMover, evalAfterForMover } = params;
+  return (
+    (isBestMove || cpl <= 10) &&
+    evalAfterForMover >= 150 &&
+    evalBeforeForMover < 900
+  );
+}
+
 export function classifyPly(params: {
   cpl: number;
   isBestMove: boolean;
@@ -270,7 +285,6 @@ export async function analyzeFullGameWithStockfish(
     fenAfter: string;
     movePlayedUci: string;
     movePlayedSan: string;
-    offeredSacrificeCp: number;
   }[] = [];
 
   for (let i = 0; i < parsed.sanMoves.length; i++) {
@@ -288,7 +302,6 @@ export async function analyzeFullGameWithStockfish(
       fenAfter,
       movePlayedUci: `${moveObj.from}${moveObj.to}${moveObj.promotion ?? ""}`,
       movePlayedSan: moveObj.san,
-      offeredSacrificeCp: computeOfferedSacrificeCp(fenBefore, fenAfter, color),
     });
   }
 
@@ -328,12 +341,21 @@ export async function analyzeFullGameWithStockfish(
       before.bestMoveUci === snap.movePlayedUci ||
       (snap.movePlayedSan.endsWith("#") && evalAfterForMover > 50000);
 
+    const offeredSacrificeCp = needsSacrificeCheck({
+      cpl,
+      isBestMove,
+      evalBeforeForMover,
+      evalAfterForMover,
+    })
+      ? computeOfferedSacrificeCp(snap.fenBefore, snap.fenAfter, snap.color)
+      : 0;
+
     const classification = classifyPly({
       cpl,
       isBestMove,
       evalBeforeForMover,
       evalAfterForMover,
-      offeredSacrificeCp: snap.offeredSacrificeCp,
+      offeredSacrificeCp,
     });
 
     const winBefore = cpToWinPct(evalBeforeForMover);

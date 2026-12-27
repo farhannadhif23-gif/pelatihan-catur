@@ -1,5 +1,7 @@
 /** Self-hosted WebGL2 chess stage. Start with procedural pieces, then swap in the Blender geometry. */
 
+import { landingCanvasDpr, landingLoopTailMs } from "./landing-perf";
+
 export type FocusKey = "pra-pemula" | "basic" | "intermediate" | "portal";
 export type LightingKey = "sunset" | "morning" | "night";
 
@@ -927,7 +929,7 @@ export function mountChessStage3D(canvas: HTMLCanvasElement): ChessStageControll
   let lastTime = start;
   let movingUntil = 0;
   function wake() {
-    movingUntil = performance.now() + (reducedMotion ? 0 : 1050);
+    movingUntil = performance.now() + landingLoopTailMs(reducedMotion);
     if (!rafId && !document.hidden) rafId = requestAnimationFrame(frame);
   }
   function motionChanged() {
@@ -936,9 +938,11 @@ export function mountChessStage3D(canvas: HTMLCanvasElement): ChessStageControll
     state.pointerX = state.pointerY = 0;
     resize();
   }
-  function resize() {
+  let resizeRaf = 0;
+  function applyResize() {
+    resizeRaf = 0;
     wake();
-    const dpr = reducedMotion ? 1 : Math.min(window.devicePixelRatio || 1, isMobileViewport() ? 1.35 : 2);
+    const dpr = landingCanvasDpr(window.devicePixelRatio || 1, isMobileViewport(), reducedMotion);
     const w = Math.max(1, Math.floor(window.innerWidth * dpr));
     const h = Math.max(1, Math.floor(window.innerHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) {
@@ -946,6 +950,10 @@ export function mountChessStage3D(canvas: HTMLCanvasElement): ChessStageControll
       canvas.height = h;
       gl!.viewport(0, 0, w, h);
     }
+  }
+  function resize() {
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(applyResize);
   }
 
   function onPointerMove(e: PointerEvent) {
@@ -963,7 +971,7 @@ export function mountChessStage3D(canvas: HTMLCanvasElement): ChessStageControll
   window.addEventListener("resize", resize);
   window.addEventListener("pointermove", onPointerMove, { passive: true });
   window.addEventListener("scroll", wake, { passive: true });
-  resize();
+  applyResize();
   const shadowUniformArray = new Float32Array(27);
 
   function drawMesh(
@@ -1039,8 +1047,11 @@ export function mountChessStage3D(canvas: HTMLCanvasElement): ChessStageControll
       if (t === 1) state.tacticalAnim = null;
     }
 
+    const settled =
+      Math.abs(viewState.yaw - (mix(preset.yaw,.58,-.58,0) + state.manualSpin*(1-p) + idle + state.pointerX*.08)) < 0.002 &&
+      Math.abs(viewState.pitch - (mix(preset.pitch,.61,.38,.17) + state.pointerY*.035)) < 0.002;
     if (!reducedMotion && (intro || state.tacticalAnim || now < movingUntil ||
-        (!mobile && q > 0 && r < 1) || state.highlightPulse)) {
+        (!mobile && q > 0 && r < 1) || state.highlightPulse || !settled)) {
       rafId = requestAnimationFrame(frame);
     }
     // Clear & setup GL state
@@ -1164,6 +1175,7 @@ export function mountChessStage3D(canvas: HTMLCanvasElement): ChessStageControll
     },
     dispose() {
       cancelAnimationFrame(rafId);
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("scroll", wake);
@@ -1180,6 +1192,7 @@ export function mountChessStage3D(canvas: HTMLCanvasElement): ChessStageControll
       gl.deleteProgram(program);
       gl.deleteShader(vs);
       gl.deleteShader(fs);
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
   };
 }

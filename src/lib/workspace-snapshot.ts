@@ -1,6 +1,7 @@
 import { INITIAL_ASSIGNMENTS, INITIAL_CLASSES } from "@/data/curriculum";
 import type { SessionUser } from "@/lib/auth";
 import {
+  clampAiDailyLimit,
   getAiQuotaStatus,
   getStorageMode,
   getWorkspacePayload,
@@ -29,10 +30,10 @@ export async function buildWorkspaceSnapshotForSession(
   session: SessionUser
 ): Promise<WorkspaceSnapshotPayload> {
   const quotaUserId = session.studentId ?? session.id;
-  const [payload, srsCards, aiQuota] = await Promise.all([
-    getWorkspacePayload(),
+  const payload = await getWorkspacePayload();
+  const [srsCards, aiQuota] = await Promise.all([
     session.studentId ? listSrsCards(session.studentId) : Promise.resolve([]),
-    getAiQuotaStatus(quotaUserId),
+    getAiQuotaStatus(quotaUserId, undefined, clampAiDailyLimit(payload?.globalAiDailyLimit)),
   ]);
 
   const nowMs = Date.now();

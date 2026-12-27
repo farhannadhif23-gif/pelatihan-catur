@@ -20,6 +20,8 @@ import {
 } from "@/lib/db/schema";
 import { INITIAL_STUDENTS } from "@/data/student-roster";
 import { todayWibIso } from "@/lib/security";
+import { defaultAttendanceDateRange } from "@/lib/attendance-range";
+import { summarizeGame, type AnalyzedGameSummary } from "@/lib/game-summary";
 import { logError, logWarn } from "@/lib/server/errors";
 import {
   createEmptyThemeStats,
@@ -514,22 +516,27 @@ export async function mergeStaffWorkspaceUpdate(
   });
 }
 
-/** Server-enforced global daily AI Coach quota (clamped 1..50) */
-export async function getGlobalAiDailyLimit(): Promise<number> {
-  const ws = await getWorkspacePayload();
-  const raw = ws?.globalAiDailyLimit;
+export function clampAiDailyLimit(raw: unknown): number {
   if (typeof raw === "number" && Number.isFinite(raw)) {
     return Math.max(1, Math.min(50, Math.round(raw)));
   }
   return 8;
 }
 
+/** Server-enforced global daily AI Coach quota (clamped 1..50) */
+export async function getGlobalAiDailyLimit(): Promise<number> {
+  const ws = await getWorkspacePayload();
+  return clampAiDailyLimit(ws?.globalAiDailyLimit);
+}
+
 export async function getAiQuotaStatus(
   userId: string,
-  todayIso: string = todayWibIso()
+  todayIso: string | undefined = todayWibIso(),
+  knownLimit?: number
 ): Promise<{ used: number; limit: number; remaining: number; date: string }> {
-  const limit = await getGlobalAiDailyLimit();
-  const key = `${userId}:${todayIso}`;
+  const day = todayIso || todayWibIso();
+  const limit = knownLimit === undefined ? await getGlobalAiDailyLimit() : clampAiDailyLimit(knownLimit);
+  const key = `${userId}:${day}`;
   let used = 0;
 
   if (await shouldUsePostgres()) {
@@ -544,7 +551,7 @@ export async function getAiQuotaStatus(
     used = readLocalStore().aiUsageDaily[key] ?? 0;
   }
 
-  return { used, limit, remaining: Math.max(0, limit - used), date: todayIso };
+  return { used, limit, remaining: Math.max(0, limit - used), date: day };
 }
 
 /**
@@ -1039,6 +1046,118 @@ export async function listGames(studentId?: string): Promise<AnalyzedGameRecord[
   return studentId ? all.filter((g) => g.studentId === studentId) : all;
 }
 
+export async function listGamesForStudents(
+  studentIds: readonly string[],
+  perStudentLimit = 50
+): Promise<AnalyzedGameRecord[]> {
+  if (studentIds.length === 0) return [];
+  if (await shouldUsePostgres()) {
+    const db = getDb()!;
+    const rows = await db
+      .select()
+      .from(ssciGames)
+      .where(inArray(ssciGames.studentId, [...studentIds]))
+      .orderBy(desc(ssciGames.createdAt));
+    const counts = new Map<string, number>();
+    const kept: typeof rows = [];
+    for (const row of rows) {
+      const used = counts.get(row.studentId) ?? 0;
+      if (used >= perStudentLimit) continue;
+      counts.set(row.studentId, used + 1);
+      kept.push(row);
+    }
+    return kept.map(mapDbGame);
+  }
+  const wanted = new Set(studentIds);
+  const counts = new Map<string, number>();
+  const kept: AnalyzedGameRecord[] = [];
+  for (const game of readLocalStore().games) {
+    if (!wanted.has(game.studentId)) continue;
+    const used = counts.get(game.studentId) ?? 0;
+    if (used >= perStudentLimit) continue;
+    counts.set(game.studentId, used + 1);
+    kept.push(game);
+  }
+  return kept;
+}
+
+export async function listGameSummaries(studentId?: string): Promise<AnalyzedGameSummary[]> {
+  if (await shouldUsePostgres()) {
+    const db = getDb()!;
+    const rows = studentId
+      ? await db
+          .select({
+            id: ssciGames.id,
+            studentId: ssciGames.studentId,
+            source: ssciGames.source,
+            opponentName: ssciGames.opponentName,
+            botLevel: ssciGames.botLevel,
+            playerColor: ssciGames.playerColor,
+            result: ssciGames.result,
+            pgn: ssciGames.pgn,
+            accuracyWhite: ssciGames.accuracyWhite,
+            accuracyBlack: ssciGames.accuracyBlack,
+            playerAccuracy: ssciGames.playerAccuracy,
+            blunderCount: ssciGames.blunderCount,
+            mistakeCount: ssciGames.mistakeCount,
+            inaccuracyCount: ssciGames.inaccuracyCount,
+            brilliantCount: ssciGames.brilliantCount,
+            bestCount: ssciGames.bestCount,
+            pliesJson: ssciGames.pliesJson,
+            createdAt: ssciGames.createdAt,
+          })
+          .from(ssciGames)
+          .where(eq(ssciGames.studentId, studentId))
+          .orderBy(desc(ssciGames.createdAt))
+          .limit(50)
+      : await db
+          .select({
+            id: ssciGames.id,
+            studentId: ssciGames.studentId,
+            source: ssciGames.source,
+            opponentName: ssciGames.opponentName,
+            botLevel: ssciGames.botLevel,
+            playerColor: ssciGames.playerColor,
+            result: ssciGames.result,
+            pgn: ssciGames.pgn,
+            accuracyWhite: ssciGames.accuracyWhite,
+            accuracyBlack: ssciGames.accuracyBlack,
+            playerAccuracy: ssciGames.playerAccuracy,
+            blunderCount: ssciGames.blunderCount,
+            mistakeCount: ssciGames.mistakeCount,
+            inaccuracyCount: ssciGames.inaccuracyCount,
+            brilliantCount: ssciGames.brilliantCount,
+            bestCount: ssciGames.bestCount,
+            pliesJson: ssciGames.pliesJson,
+            createdAt: ssciGames.createdAt,
+          })
+          .from(ssciGames)
+          .orderBy(desc(ssciGames.createdAt))
+          .limit(100);
+    return rows.map((row) => summarizeGame(mapDbGame(row)));
+  }
+  return (await listGames(studentId)).map(summarizeGame);
+}
+
+export async function getGame(
+  gameId: string,
+  studentId: string
+): Promise<AnalyzedGameRecord | null> {
+  if (await shouldUsePostgres()) {
+    const db = getDb()!;
+    const rows = await db
+      .select()
+      .from(ssciGames)
+      .where(and(eq(ssciGames.id, gameId), eq(ssciGames.studentId, studentId)))
+      .limit(1);
+    return rows[0] ? mapDbGame(rows[0]) : null;
+  }
+  return (
+    readLocalStore().games.find((game) => game.id === gameId && game.studentId === studentId) ??
+    null
+  );
+}
+
 export async function markGameRetrySolved(
   gameId: string,
   studentId: string,
@@ -1132,37 +1251,55 @@ export async function saveVisionSession(
   return rec;
 }
 
+function mapVisionRow(r: {
+  id: string;
+  studentId: string;
+  mode: string;
+  durationSec: number;
+  orientation: string;
+  hideLabels: boolean;
+  score: number;
+  attempts: number;
+  accuracyPct: number;
+  createdAt: Date;
+}): VisionSessionRecord {
+  return {
+    id: r.id,
+    studentId: r.studentId,
+    mode: r.mode as VisionMode,
+    durationSec: r.durationSec,
+    orientation: r.orientation as VisionSessionRecord["orientation"],
+    hideLabels: r.hideLabels,
+    score: r.score,
+    attempts: r.attempts,
+    accuracyPct: r.accuracyPct,
+    createdAt: r.createdAt.toISOString(),
+  };
+}
+
 export async function listVisionSessions(
   studentId?: string,
   mode?: VisionMode
 ): Promise<VisionSessionRecord[]> {
   if (await shouldUsePostgres()) {
     const db = getDb()!;
-    const rows = studentId
-      ? await db
-          .select()
-          .from(ssciVisionSessions)
-          .where(eq(ssciVisionSessions.studentId, studentId))
-          .orderBy(desc(ssciVisionSessions.createdAt))
-          .limit(100)
-      : await db
-          .select()
-          .from(ssciVisionSessions)
-          .orderBy(desc(ssciVisionSessions.createdAt))
-          .limit(200);
-    const mapped: VisionSessionRecord[] = rows.map((r) => ({
-      id: r.id,
-      studentId: r.studentId,
-      mode: r.mode as VisionMode,
-      durationSec: r.durationSec,
-      orientation: r.orientation as VisionSessionRecord["orientation"],
-      hideLabels: r.hideLabels,
-      score: r.score,
-      attempts: r.attempts,
-      accuracyPct: r.accuracyPct,
-      createdAt: r.createdAt.toISOString(),
-    }));
-    return mode ? mapped.filter((m) => m.mode === mode) : mapped;
+    const conds = [];
+    if (studentId) conds.push(eq(ssciVisionSessions.studentId, studentId));
+    if (mode) conds.push(eq(ssciVisionSessions.mode, mode));
+    const rows =
+      conds.length > 0
+        ? await db
+            .select()
+            .from(ssciVisionSessions)
+            .where(and(...conds))
+            .orderBy(desc(ssciVisionSessions.createdAt))
+            .limit(studentId ? 100 : 200)
+        : await db
+            .select()
+            .from(ssciVisionSessions)
+            .orderBy(desc(ssciVisionSessions.createdAt))
+            .limit(200);
+    return rows.map(mapVisionRow);
   }
 
   return readLocalStore().visionSessions.filter((s) => {
@@ -1172,20 +1309,66 @@ export async function listVisionSessions(
   });
 }
 
+export async function listVisionSessionsForStudents(
+  studentIds: readonly string[],
+  mode?: VisionMode,
+  limit = 200
+): Promise<VisionSessionRecord[]> {
+  if (studentIds.length === 0) return [];
+  if (await shouldUsePostgres()) {
+    const db = getDb()!;
+    const conds = [inArray(ssciVisionSessions.studentId, [...studentIds])];
+    if (mode) conds.push(eq(ssciVisionSessions.mode, mode));
+    const rows = await db
+      .select()
+      .from(ssciVisionSessions)
+      .where(and(...conds))
+      .orderBy(desc(ssciVisionSessions.createdAt))
+      .limit(limit);
+    return rows.map(mapVisionRow);
+  }
+  const allowed = new Set(studentIds);
+  return readLocalStore()
+    .visionSessions.filter((session) => {
+      if (!allowed.has(session.studentId)) return false;
+      if (mode && session.mode !== mode) return false;
+      return true;
+    })
+    .slice(0, limit);
+}
+
+export async function listSrsCardsForStudents(
+  studentIds: readonly string[]
+): Promise<SrsCard[]> {
+  if (studentIds.length === 0) return [];
+  if (await shouldUsePostgres()) {
+    const db = getDb()!;
+    const rows = await db
+      .select()
+      .from(ssciSrsCards)
+      .where(inArray(ssciSrsCards.studentId, [...studentIds]))
+      .orderBy(desc(ssciSrsCards.createdAt));
+    return rows.map(mapDbSrsCard);
+  }
+  const allowed = new Set(studentIds);
+  return readLocalStore().srsCards.filter((card) => allowed.has(card.studentId));
+}
+
 // ================= COACH WEAKNESS RADAR =================
 export async function buildCoachRadar(
   students: StudentRecord[],
   classId?: string
 ): Promise<CoachRadarStudentSummary[]> {
-  const [allGames, allSrs, allVision] = await Promise.all([
-    listGames(),
-    listSrsCards(),
-    listVisionSessions(),
-  ]);
   const nowMs = Date.now();
   const targetStudents = classId
     ? students.filter((s) => s.classId === classId)
     : students;
+  const targetIds = targetStudents.map((s) => s.id);
+  const [allGames, allSrs, allVision] = await Promise.all([
+    listGamesForStudents(targetIds),
+    listSrsCardsForStudents(targetIds),
+    listVisionSessionsForStudents(targetIds),
+  ]);
 
   return targetStudents.map((stu) => {
     const games = allGames.filter((g) => g.studentId === stu.id);
@@ -1685,33 +1868,48 @@ export async function deleteClassSessionAttendance(
   });
 }
 
+const ATTENDANCE_ADMIN_LIMIT = 10_000;
+
+function resolveAttendanceRange(filters?: {
+  date?: string;
+  fromDate?: string;
+  toDate?: string;
+}): { date?: string; fromDate?: string; toDate?: string } {
+  if (filters?.date || filters?.fromDate || filters?.toDate) {
+    return {
+      date: filters.date,
+      fromDate: filters.fromDate,
+      toDate: filters.toDate,
+    };
+  }
+  return defaultAttendanceDateRange(todayWibIso());
+}
+
 export async function listAttendanceRecords(filters?: {
   classId?: string;
   studentId?: string;
   date?: string;
   fromDate?: string;
   toDate?: string;
+  limit?: number | null;
 }): Promise<AttendanceRecord[]> {
+  const range = resolveAttendanceRange(filters);
+  const limit = filters?.limit === null ? undefined : (filters?.limit ?? ATTENDANCE_ADMIN_LIMIT);
   if (await shouldUsePostgres()) {
     const db = getDb()!;
     const conds = [];
     if (filters?.classId) conds.push(eq(ssciAttendance.classId, filters.classId));
     if (filters?.studentId) conds.push(eq(ssciAttendance.studentId, filters.studentId));
-    if (filters?.date) conds.push(eq(ssciAttendance.sessionDate, filters.date));
-    if (filters?.fromDate) conds.push(gte(ssciAttendance.sessionDate, filters.fromDate));
-    if (filters?.toDate) conds.push(lte(ssciAttendance.sessionDate, filters.toDate));
+    if (range.date) conds.push(eq(ssciAttendance.sessionDate, range.date));
+    if (range.fromDate) conds.push(gte(ssciAttendance.sessionDate, range.fromDate));
+    if (range.toDate) conds.push(lte(ssciAttendance.sessionDate, range.toDate));
 
-    const rows =
-      conds.length > 0
-        ? await db
-            .select()
-            .from(ssciAttendance)
-            .where(and(...conds))
-            .orderBy(desc(ssciAttendance.sessionDate))
-        : await db
-            .select()
-            .from(ssciAttendance)
-            .orderBy(desc(ssciAttendance.sessionDate));
+    const query = db
+      .select()
+      .from(ssciAttendance)
+      .where(conds.length > 0 ? and(...conds) : undefined)
+      .orderBy(desc(ssciAttendance.sessionDate));
+    const rows = limit === undefined ? await query : await query.limit(limit);
 
     return rows.map((r) => ({
       id: r.id,
@@ -1727,16 +1925,17 @@ export async function listAttendanceRecords(filters?: {
     }));
   }
 
-  return readLocalStore()
+  const rows = readLocalStore()
     .attendanceRecords.filter((r) => {
       if (filters?.classId && r.classId !== filters.classId) return false;
       if (filters?.studentId && r.studentId !== filters.studentId) return false;
-      if (filters?.date && r.sessionDate !== filters.date) return false;
-      if (filters?.fromDate && r.sessionDate < filters.fromDate) return false;
-      if (filters?.toDate && r.sessionDate > filters.toDate) return false;
+      if (range.date && r.sessionDate !== range.date) return false;
+      if (range.fromDate && r.sessionDate < range.fromDate) return false;
+      if (range.toDate && r.sessionDate > range.toDate) return false;
       return true;
     })
     .sort((a, b) => b.sessionDate.localeCompare(a.sessionDate));
+  return limit === undefined ? rows : rows.slice(0, limit);
 }
 
 /** Public-safe attendance query for students & parents: ALWAYS strips instructorName & recordedBy */
@@ -1744,8 +1943,8 @@ export async function listPublicStudentAttendance(
   studentId: string,
   limit = 20
 ): Promise<PublicAttendanceRecord[]> {
-  const rows = await listAttendanceRecords({ studentId });
-  return rows.slice(0, limit).map(toPublicAttendanceRecord);
+  const rows = await listAttendanceRecords({ studentId, limit, fromDate: "0000-01-01" });
+  return rows.map(toPublicAttendanceRecord);
 }
 
 export interface SppLedgerInput {

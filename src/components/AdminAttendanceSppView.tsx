@@ -21,6 +21,7 @@ import {
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { SessionUser } from "@/lib/auth";
 import { randomId, sanitizeCsvCell, todayWibIso } from "@/lib/security";
+import { paginateRows, pageCount, SEARCH_DEBOUNCE_MS } from "@/lib/table-page";
 import { useSsci } from "@/lib/store";
 import {
   ATTENDANCE_STATUS_META,
@@ -120,10 +121,14 @@ export function AdminAttendanceSppView({
 
   // Daily search & quota filter
   const [dailySearch, setDailySearch] = useState("");
+  const [debouncedDailySearch, setDebouncedDailySearch] = useState("");
+  const [dailyPage, setDailyPage] = useState(1);
   const [dailyQuotaFilter, setDailyQuotaFilter] = useState<QuotaFilter>("all");
 
   // Owner recap filters
   const [recapSearch, setRecapSearch] = useState("");
+  const [debouncedRecapSearch, setDebouncedRecapSearch] = useState("");
+  const [recapPage, setRecapPage] = useState(1);
   const [quotaFilter, setQuotaFilter] = useState<QuotaFilter>("all");
   const [recapClassFilter, setRecapClassFilter] = useState<string>("all");
   const [fromDate, setFromDate] = useState<string>(() => {
@@ -176,8 +181,18 @@ export function AdminAttendanceSppView({
     return { present, absent, excused, holiday, lowOrEmpty, empty };
   }, [classStudents, draftStatuses, summaries]);
 
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebouncedDailySearch(dailySearch), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(id);
+  }, [dailySearch]);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebouncedRecapSearch(recapSearch), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(id);
+  }, [recapSearch]);
+
   const filteredDailyStudents = useMemo(() => {
-    const q = dailySearch.trim().toLowerCase();
+    const q = debouncedDailySearch.trim().toLowerCase();
     return classStudents.filter((stu) => {
       const rem = summaries[stu.id]?.remainingSessions ?? 0;
       if (dailyQuotaFilter === "low_or_empty" && rem > 1) return false;
@@ -188,45 +203,63 @@ export function AdminAttendanceSppView({
         stu.username.toLowerCase().includes(q)
       );
     });
-  }, [classStudents, dailyQuotaFilter, dailySearch, summaries]);
+  }, [classStudents, dailyQuotaFilter, debouncedDailySearch, summaries]);
 
+  const pagedDailyStudents = useMemo(
+    () => paginateRows(filteredDailyStudents, dailyPage),
+    [filteredDailyStudents, dailyPage]
+  );
+
+  useEffect(() => {
+    setDailyPage(1);
+  }, [debouncedDailySearch, dailyQuotaFilter, selectedClassId]);
+
+  const fetchAttendanceData = useCallback(async () => {
+    const attParams = new URLSearchParams();
+    if (subMode === "owner_recap") {
+      if (fromDate) attParams.set("from", fromDate);
+      if (toDate) attParams.set("to", toDate);
+      if (recapClassFilter !== "all") attParams.set("classId", recapClassFilter);
+    } else if (sessionDate) {
+      attParams.set("from", sessionDate);
+      attParams.set("to", sessionDate);
+      if (selectedClassId) attParams.set("classId", selectedClassId);
+    }
+
+    const attRes = await fetch(`/api/attendance?${attParams.toString()}`, {
+      cache: "no-store",
+    });
+    if (!attRes.ok) return;
+    const data = (await attRes.json()) as {
+      records?: AttendanceRecord[];
+      instructorSummaries?: InstructorSessionSummary[];
+      summaries?: Record<string, StudentSppSummary>;
+    };
+    setRecords(data.records ?? []);
+    setInstructorSummaries(data.instructorSummaries ?? []);
+    if (data.summaries) setSummaries(data.summaries);
+  }, [fromDate, recapClassFilter, selectedClassId, sessionDate, subMode, toDate]);
+
+  const fetchSppData = useCallback(async () => {
+    const sppRes = await fetch("/api/spp", { cache: "no-store" });
+    if (!sppRes.ok) return;
+    const sppData = (await sppRes.json()) as {
+      summaries?: Record<string, StudentSppSummary>;
+      ledger?: SppLedgerEntry[];
+    };
+    if (sppData.summaries) setSummaries(sppData.summaries);
+    setLedger(sppData.ledger ?? []);
+  }, []);
+
+  // Mutations refetch only the collection they changed, so one click means one request.
   const fetchAllData = useCallback(async () => {
     setLoading(true);
     try {
-      const attParams = new URLSearchParams();
-      if (subMode === "owner_recap") {
-        if (fromDate) attParams.set("from", fromDate);
-        if (toDate) attParams.set("to", toDate);
-        if (recapClassFilter !== "all") attParams.set("classId", recapClassFilter);
-      }
-
-      const [attRes, sppRes] = await Promise.all([
-        fetch(`/api/attendance?${attParams.toString()}`, { cache: "no-store" }),
-        fetch("/api/spp", { cache: "no-store" }),
-      ]);
-
-      if (attRes.ok) {
-        const data = (await attRes.json()) as {
-          records?: AttendanceRecord[];
-          instructorSummaries?: InstructorSessionSummary[];
-          summaries?: Record<string, StudentSppSummary>;
-        };
-        setRecords(data.records ?? []);
-        setInstructorSummaries(data.instructorSummaries ?? []);
-        if (data.summaries) setSummaries(data.summaries);
-      }
-      if (sppRes.ok) {
-        const sppData = (await sppRes.json()) as {
-          summaries?: Record<string, StudentSppSummary>;
-          ledger?: SppLedgerEntry[];
-        };
-        if (sppData.summaries) setSummaries(sppData.summaries);
-        setLedger(sppData.ledger ?? []);
-      }
+      await Promise.all([fetchAttendanceData(), fetchSppData()]);
     } finally {
       setLoading(false);
     }
-  }, [fromDate, recapClassFilter, subMode, toDate]);
+  }, [fetchAttendanceData, fetchSppData]);
 
   useEffect(() => {
     void fetchAllData();
@@ -353,7 +386,7 @@ export function AdminAttendanceSppView({
       }
 
       if (data.summaries) setSummaries(data.summaries);
-      await fetchAllData();
+      await fetchAttendanceData();
 
       const counts = { present: 0, excused: 0, absent: 0, holiday: 0 };
       for (const stu of classStudents) {
@@ -426,7 +459,7 @@ export function AdminAttendanceSppView({
         return;
       }
       if (data.summaries) setSummaries(data.summaries);
-      await fetchAllData();
+      await fetchSppData();
       const stu = students.find((s) => s.id === studentId);
       const nextRem = data.summaries?.[studentId]?.remainingSessions ?? 0;
       setToast({
@@ -476,7 +509,7 @@ export function AdminAttendanceSppView({
         return;
       }
       if (data.summaries) setSummaries(data.summaries);
-      await fetchAllData();
+      await fetchSppData();
       setToast({
         type: "ok",
         text: `Berhasil menambahkan +${deltaSessions} sesi SPP untuk seluruh ${ids.length} siswa di ${targetClass?.name ?? "kelas ini"}.`,
@@ -505,7 +538,7 @@ export function AdminAttendanceSppView({
       return;
     }
     if (data.summaries) setSummaries(data.summaries);
-    await fetchAllData();
+    await fetchSppData();
     setToast({ type: "ok", text: "Transaksi top-up SPP dibatalkan." });
     addAuditLog(
       sessionUser.name,
@@ -531,7 +564,7 @@ export function AdminAttendanceSppView({
       return;
     }
     if (data.summaries) setSummaries(data.summaries);
-    await fetchAllData();
+    await fetchAttendanceData();
     setToast({
       type: "ok",
       text: `Sesi absensi ${selectedClass?.name ?? ""} (${sessionDate}) dihapus (${data.deletedCount ?? 0} catatan).`,
@@ -691,7 +724,7 @@ export function AdminAttendanceSppView({
   }
 
   const filteredRecapStudents = useMemo(() => {
-    const q = recapSearch.trim().toLowerCase();
+    const q = debouncedRecapSearch.trim().toLowerCase();
     return students.filter((stu) => {
       if (recapClassFilter !== "all" && stu.classId !== recapClassFilter) {
         return false;
@@ -705,7 +738,16 @@ export function AdminAttendanceSppView({
         stu.username.toLowerCase().includes(q)
       );
     });
-  }, [quotaFilter, recapClassFilter, recapSearch, students, summaries]);
+  }, [quotaFilter, recapClassFilter, debouncedRecapSearch, students, summaries]);
+
+  const pagedRecapStudents = useMemo(
+    () => paginateRows(filteredRecapStudents, recapPage),
+    [filteredRecapStudents, recapPage]
+  );
+
+  useEffect(() => {
+    setRecapPage(1);
+  }, [debouncedRecapSearch, quotaFilter, recapClassFilter]);
 
   const ownerKpi = useMemo(() => {
     let lowCount = 0;
@@ -1138,7 +1180,7 @@ export function AdminAttendanceSppView({
                 </button>
               </div>
             ) : (
-              filteredDailyStudents.map((stu, idx) => {
+              pagedDailyStudents.map((stu, idx) => {
                 const status = draftStatuses[stu.id] ?? "present";
                 const sum = summaries[stu.id];
                 const badge = sppBadgeStyle(sum);
@@ -1388,6 +1430,31 @@ export function AdminAttendanceSppView({
               })
             )}
           </div>
+          {filteredDailyStudents.length > 0 && (
+            <div className="flex items-center justify-between text-xs text-[#525b6c]">
+              <span>
+                Halaman {dailyPage} / {pageCount(filteredDailyStudents.length)}
+              </span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  disabled={dailyPage <= 1}
+                  onClick={() => setDailyPage((p) => Math.max(1, p - 1))}
+                  className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                >
+                  Sebelumnya
+                </button>
+                <button
+                  type="button"
+                  disabled={dailyPage >= pageCount(filteredDailyStudents.length)}
+                  onClick={() => setDailyPage((p) => p + 1)}
+                  className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                >
+                  Berikutnya
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1625,7 +1692,7 @@ export function AdminAttendanceSppView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#e4dfd8]">
-                {filteredRecapStudents.map((stu) => {
+                {pagedRecapStudents.map((stu) => {
                   const cls = classes.find((c) => c.id === stu.classId);
                   const sum = summaries[stu.id];
                   const badge = sppBadgeStyle(sum);
@@ -1672,6 +1739,31 @@ export function AdminAttendanceSppView({
               </tbody>
             </table>
           </div>
+          {filteredRecapStudents.length > 0 && (
+            <div className="flex items-center justify-between text-xs text-[#525b6c]">
+              <span>
+                Halaman {recapPage} / {pageCount(filteredRecapStudents.length)}
+              </span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  disabled={recapPage <= 1}
+                  onClick={() => setRecapPage((p) => Math.max(1, p - 1))}
+                  className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                >
+                  Sebelumnya
+                </button>
+                <button
+                  type="button"
+                  disabled={recapPage >= pageCount(filteredRecapStudents.length)}
+                  onClick={() => setRecapPage((p) => p + 1)}
+                  className="rounded-md border border-[#cfc8be] px-2.5 py-1 font-semibold disabled:opacity-40"
+                >
+                  Berikutnya
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Recent Top-Up Ledger History (with Undo) */}
           <div className="rounded-xl border border-[#e4dfd8] bg-white p-5">

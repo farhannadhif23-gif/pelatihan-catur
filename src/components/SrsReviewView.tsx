@@ -15,7 +15,10 @@ import {
 } from "lucide-react";
 import { ChessBoard } from "@/components/ChessBoard";
 import { playChessSfx, speakIndonesian } from "@/lib/audio-manager";
-import { evaluateAlternativeTacticalMove } from "@/lib/puzzle-validator";
+import {
+  ALTERNATIVE_MOVE_PENDING_TEXT,
+  useAlternativeMoveCheck,
+} from "@/lib/alternative-move";
 import { useSsci } from "@/lib/store";
 import {
   PUZZLE_THEME_LABELS,
@@ -57,6 +60,7 @@ export function SrsReviewView({
     recordSrsReviewCompleted,
   } = useSsci();
   const oppTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const altCheck = useAlternativeMoveCheck();
 
   useEffect(() => {
     return () => {
@@ -233,7 +237,7 @@ export function SrsReviewView({
   }
 
   function handleMove(from: string, to: string, promotion?: PieceSymbol): boolean {
-    if (!activeCard || cardSolved) return false;
+    if (!activeCard || cardSolved || altCheck.checking) return false;
 
     const chess = new Chess(boardFen);
     let moved;
@@ -246,32 +250,78 @@ export function SrsReviewView({
 
     const uci = `${from}${to}${moved.promotion ?? ""}`;
     const isAltMate = chess.isCheckmate();
-    let matches =
+    const matches =
       uci === expectedUci ||
       (expectedUci.length === 4 && uci.startsWith(expectedUci)) ||
       isAltMate;
 
-    let altEquivWin = false;
-    if (!matches && expectedUci) {
-      const altEval = evaluateAlternativeTacticalMove(
-        boardFen,
-        uci,
-        expectedUci,
-        "win"
-      );
-      if (altEval.verdict === "equal_win") {
-        matches = true;
-        altEquivWin = true;
-      } else if (altEval.verdict === "good_try") {
-        playChessSfx("move", soundMuted);
-        setFeedback({
-          type: "info",
-          text:
-            altEval.message ??
-            "Langkah bagus, tapi ada langkah lain yang jauh lebih kuat! Coba cari lagi tanpa penalti.",
-        });
-        return false;
+    const applyAcceptedMove = (altEquivWin: boolean) => {
+      playChessSfx(moved.captured ? "capture" : "move", soundMuted);
+      setBoardFen(chess.fen());
+      setLastMove({ from, to });
+
+      const nextIdx = moveIdx + 1;
+      if (isAltMate || altEquivWin || nextIdx >= activeCard.solutionMoves.length) {
+        finalizeCard(activeCard, wrongCount === 0, hintStage > 0);
+        return true;
       }
+
+      const oppUci = activeCard.solutionMoves[nextIdx];
+      if (oppTimerRef.current) clearTimeout(oppTimerRef.current);
+      oppTimerRef.current = setTimeout(() => {
+        try {
+          const nextChess = new Chess(chess.fen());
+          const oppMoved = nextChess.move({
+            from: oppUci.slice(0, 2),
+            to: oppUci.slice(2, 4),
+            promotion: (oppUci[4] as PieceSymbol | undefined) ?? "q",
+          });
+          if (oppMoved) {
+            setBoardFen(nextChess.fen());
+            setLastMove({ from: oppMoved.from, to: oppMoved.to });
+            setMoveIdx(nextIdx + 1);
+            playChessSfx("move", soundMuted);
+          }
+        } catch {
+          finalizeCard(activeCard, wrongCount === 0, hintStage > 0);
+        }
+      }, 360);
+
+      return true;
+    };
+
+    if (!matches && expectedUci) {
+      altCheck.evaluate(
+        {
+          fen: boardFen,
+          playedUci: uci,
+          expectedUci,
+          goalType: "win",
+        },
+        (altEval) => {
+          if (altEval.verdict === "equal_win") {
+            applyAcceptedMove(true);
+            return;
+          }
+          if (altEval.verdict === "good_try") {
+            playChessSfx("move", soundMuted);
+            setFeedback({
+              type: "info",
+              text:
+                altEval.message ??
+                "Langkah bagus, tapi ada langkah lain yang jauh lebih kuat! Coba cari lagi tanpa penalti.",
+            });
+            return;
+          }
+          playChessSfx("error", soundMuted);
+          setWrongCount((w) => w + 1);
+          setFeedback({
+            type: "err",
+            text: "Belum tepat! Periksa lagi ancaman di papan atau gunakan tombol Hint.",
+          });
+        }
+      );
+      return false;
     }
 
     if (!matches) {
@@ -284,39 +334,7 @@ export function SrsReviewView({
       return false;
     }
 
-    playChessSfx(moved.captured ? "capture" : "move", soundMuted);
-    setBoardFen(chess.fen());
-    setLastMove({ from, to });
-
-    const nextIdx = moveIdx + 1;
-    if (isAltMate || altEquivWin || nextIdx >= activeCard.solutionMoves.length) {
-      finalizeCard(activeCard, wrongCount === 0, hintStage > 0);
-      return true;
-    }
-
-    // Auto-play opponent reply
-    const oppUci = activeCard.solutionMoves[nextIdx];
-    if (oppTimerRef.current) clearTimeout(oppTimerRef.current);
-    oppTimerRef.current = setTimeout(() => {
-      try {
-        const nextChess = new Chess(chess.fen());
-        const oppMoved = nextChess.move({
-          from: oppUci.slice(0, 2),
-          to: oppUci.slice(2, 4),
-          promotion: (oppUci[4] as PieceSymbol | undefined) ?? "q",
-        });
-        if (oppMoved) {
-          setBoardFen(nextChess.fen());
-          setLastMove({ from: oppMoved.from, to: oppMoved.to });
-          setMoveIdx(nextIdx + 1);
-          playChessSfx("move", soundMuted);
-        }
-      } catch {
-        finalizeCard(activeCard, wrongCount === 0, hintStage > 0);
-      }
-    }, 360);
-
-    return true;
+    return applyAcceptedMove(false);
   }
 
   return (
@@ -465,7 +483,7 @@ export function SrsReviewView({
               fen={boardFen}
               orientation={activeCard.orientation}
               boardTheme={boardTheme}
-              interactive={!cardSolved}
+              interactive={!cardSolved && !altCheck.checking}
               allowedColor={activeCard.orientation === "white" ? "w" : "b"}
               arrows={arrows}
               highlights={highlights}
@@ -473,18 +491,18 @@ export function SrsReviewView({
               onMove={handleMove}
             />
 
-            {feedback && (
+            {(altCheck.checking || feedback) && (
               <div
                 role="status"
                 className={`mt-3 rounded-lg p-3 text-xs font-semibold leading-relaxed ${
-                  feedback.type === "ok"
+                  feedback?.type === "ok"
                     ? "bg-emerald-50 text-emerald-900"
-                    : feedback.type === "err"
+                    : feedback?.type === "err"
                     ? "bg-rose-50 text-rose-900"
                     : "bg-[#faf8f5] text-[#161b26]"
                 }`}
               >
-                {feedback.text}
+                {altCheck.checking ? ALTERNATIVE_MOVE_PENDING_TEXT : feedback?.text}
               </div>
             )}
 

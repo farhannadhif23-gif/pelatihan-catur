@@ -4,6 +4,7 @@ import { getServerSession, isSameOriginRequest } from "@/lib/auth";
 import {
   getWorkspacePayload,
   listVisionSessions,
+  listVisionSessionsForStudents,
   saveVisionSession,
 } from "@/lib/db/repository";
 import type { StudentRecord, VisionMode } from "@/types/ssci";
@@ -40,8 +41,8 @@ export async function GET(req: NextRequest) {
   }
 
   if (scope === "all") {
-    const allSessions = await listVisionSessions(undefined, mode);
     if (isStaff) {
+      const allSessions = await listVisionSessions(undefined, mode);
       return NextResponse.json({ sessions: allSessions });
     }
     // Least privilege for students: scope=all only returns sessions within the student's own class
@@ -51,14 +52,14 @@ export async function GET(req: NextRequest) {
       : [];
     const selfRecord = students.find((s) => s.id === selfId);
     const selfClassId = selfRecord?.classId;
-    const allowedIds = new Set<string>([selfId]);
+    const allowedIds = [selfId];
     if (selfClassId) {
       for (const s of students) {
-        if (s.classId === selfClassId) allowedIds.add(s.id);
+        if (s.classId === selfClassId && s.id !== selfId) allowedIds.push(s.id);
       }
     }
-    const filtered = allSessions.filter((s) => allowedIds.has(s.studentId));
-    return NextResponse.json({ sessions: filtered });
+    const sessions = await listVisionSessionsForStudents(allowedIds, mode);
+    return NextResponse.json({ sessions });
   }
 
   const studentId = isStaff ? requestedStudentId || selfId : selfId;

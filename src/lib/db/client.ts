@@ -190,6 +190,16 @@ async function bootstrapPostgresTables(): Promise<boolean> {
         recorded_by TEXT NOT NULL DEFAULT 'Admin SSCI',
         created_at TIMESTAMP NOT NULL DEFAULT NOW()
       );
+      CREATE INDEX IF NOT EXISTS ssci_games_student_created_idx
+        ON ssci_games (student_id, created_at);
+      CREATE INDEX IF NOT EXISTS ssci_vision_student_created_idx
+        ON ssci_vision_sessions (student_id, created_at);
+      CREATE INDEX IF NOT EXISTS ssci_attendance_student_date_idx
+        ON ssci_attendance (student_id, session_date);
+      CREATE INDEX IF NOT EXISTS ssci_spp_ledger_student_payment_idx
+        ON ssci_spp_ledger (student_id, payment_date);
+      CREATE INDEX IF NOT EXISTS ssci_ai_cache_last_used_idx
+        ON ssci_ai_cache (last_used_at);
       `);
     });
     globalDb.__ssciPgBootstrapped = true;

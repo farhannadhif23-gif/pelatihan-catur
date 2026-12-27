@@ -2,9 +2,9 @@
 
 | Informasi | Isi |
 |---|---|
-| Versi | 0.5 (Fase 0–1 selesai dikerjakan; dua keputusan pemilik sudah dicatat) |
+| Versi | 0.6 (Fase 0–2 selesai dikerjakan; dua keputusan pemilik sudah dicatat) |
 | Tanggal | 27 Desember 2026 |
-| Status | Dalam implementasi. Fase 0 dan Fase 1 selesai (lihat §10). Fase 2–3 siap dikerjakan. Sebagian Fase 4 juga siap; lihat §9. |
+| Status | Fase 0, 1, dan 2 selesai (lihat §10). Fase 3–4 tidak dieksekusi — keputusan pemilik menghentikan eksekusi setelah Fase 2. |
 | Pelaksana | Antigravity |
 | Pengguna | Siswa, orang tua, pelatih, dan admin SSCI |
 | Cakupan | Ketahanan operasional, pencatatan SPP, performa, aksesibilitas, dan struktur data. Tidak menambah fitur baru dan tidak mengubah alur belajar. |
@@ -265,3 +265,4 @@ Dua keputusan sudah diambil dan ditandai ✓. Enam masih terbuka; Fase 0–3 tid
 | 0.3 | 27 Desember 2026 | Keputusan pemilik: target 50–100 siswa (F4-1 ditunda, ditambah F2-19 skrip beban) dan soft delete untuk SPP/absensi (F4-3 siap dikerjakan). |
 | 0.4 | 27 Desember 2026 | Kelengkapan: 15 temuan audit yang belum dimasukkan ditambahkan (F1-12, F1-13, F2-20 s.d. F2-28) dan dua item diperluas (F1-8, F1-11). Versi 0.2 tidak sepenuhnya lengkap. |
 | 0.5 | 27 Desember 2026 | Fase 0 dan Fase 1 dikerjakan. F1-11 diselaraskan dengan implementasi (kartu SRS best-effort di luar transaksi partai; konflik pada indeks `fen` yang sudah ada). AC F1-2 diperjelas ke kode server. F1-4 ditambah pemanggil AI coach di `PracticeBotView`. Nama berkas logger: `errors.ts`. |
+| 0.6 | 27 Desember 2026 | Fase 2 dikerjakan penuh dan lulus gerbang (lint, tsc, 203 tes, build). Landing kini statis (`○ /`), `/learn` turun ke 123 kB First Load (dari 175 kB; target <150 kB tercapai). Belum terukur: p95 skrip beban (perlu akun staf), CLS font (perlu Lighthouse), `curl -I /` terhadap server berjalan. Fase 3–4 tidak dieksekusi atas keputusan pemilik. |

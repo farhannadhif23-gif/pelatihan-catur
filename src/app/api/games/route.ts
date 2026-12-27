@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiErrorResponse } from "@/lib/server/errors";
 import { getServerSession, isSameOriginRequest } from "@/lib/auth";
-import { listGames, saveAnalyzedGame } from "@/lib/db/repository";
+import { listGameSummaries, listGames, saveAnalyzedGame } from "@/lib/db/repository";
 import type {
   AnalyzedGameRecord,
   GameMoveClassification,
@@ -75,6 +75,12 @@ export async function GET(req: NextRequest) {
   const effectiveStudentId = isStaff
     ? requestedStudentId
     : session.studentId ?? session.id;
+
+  const wantsSummary = req.nextUrl.searchParams.get("view") === "summary";
+  if (wantsSummary) {
+    const games = await listGameSummaries(effectiveStudentId);
+    return NextResponse.json({ games });
+  }
 
   const games = await listGames(effectiveStudentId);
   return NextResponse.json({ games });

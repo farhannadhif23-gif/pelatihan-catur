@@ -12,7 +12,7 @@ import { verifyReportShareToken } from "@/lib/auth";
 import {
   getStudentSppSummary,
   getWorkspacePayload,
-  listGames,
+  listGameSummaries,
   listPublicStudentAttendance,
   listSppLedgerEntries,
   listSrsCards,
@@ -115,7 +115,7 @@ export default async function ParentReportPage({
   );
   const [recentGames, srsCards, sppSummary, publicAttendance, rawSppLedger] =
     await Promise.all([
-      listGames(student.id),
+      listGameSummaries(student.id),
       listSrsCards(student.id),
       getStudentSppSummary(student.id),
       listPublicStudentAttendance(student.id, 12),
