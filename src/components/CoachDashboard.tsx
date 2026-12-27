@@ -21,7 +21,12 @@ import {
 import { AdminPuzzleBuilder } from "@/components/AdminPuzzleBuilder";
 import { ChessBoard } from "@/components/ChessBoard";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { normalizeSafeVideoUrl, sanitizeCsvCell } from "@/lib/security";
+import {
+  addDaysToIsoDate,
+  normalizeSafeVideoUrl,
+  sanitizeCsvCell,
+  todayWibIso,
+} from "@/lib/security";
 import { useSsci } from "@/lib/store";
 import {
   getSsciTitle,
@@ -60,18 +65,24 @@ export function CoachDashboard({
   const [reportBusy, setReportBusy] = useState(false);
 
   const [tab, setTab] = useState<CoachTab>("monitor");
-  const [selectedClassId, setSelectedClassId] = useState<string>(classes[0].id);
-  const [selectedStudentId, setSelectedStudentId] = useState<string>(
-    students[0].id
+  const [selectedClassId, setSelectedClassId] = useState<string>(
+    classes[0]?.id ?? ""
   );
+  const [selectedStudentId, setSelectedStudentId] = useState<string>(
+    students[0]?.id ?? ""
+  );
+  const [showNewStuPassword, setShowNewStuPassword] = useState(false);
 
   const [newStuName, setNewStuName] = useState("");
   const [newStuAge, setNewStuAge] = useState("9");
-  const [newStuPassword, setNewStuPassword] = useState("catur123");
+  // Blank by default: never prefill a shared password that every student would reuse.
+  const [newStuPassword, setNewStuPassword] = useState("");
   const [newStuFeedback, setNewStuFeedback] = useState<string | null>(null);
 
   const [asgTitle, setAsgTitle] = useState("PR Taktik Paku & Skakmat");
-  const [asgDueDate, setAsgDueDate] = useState("2026-12-20");
+  const [asgDueDate, setAsgDueDate] = useState(() =>
+    addDaysToIsoDate(todayWibIso(), 7)
+  );
   const [asgLessonId, setAsgLessonId] = useState<string>(lessons[1]?.id ?? "");
   const [asgTheme, setAsgTheme] = useState<PuzzleTheme>("pin");
   const [asgPuzzleCount, setAsgPuzzleCount] = useState(3);
@@ -331,6 +342,20 @@ export function CoachDashboard({
     );
   }
 
+  if (classes.length === 0) {
+    return (
+      <div className="rounded-xl border border-[#e4dfd8] bg-white p-8 text-center">
+        <h1 className="font-display text-2xl font-extrabold text-[#161b26]">
+          Belum ada kelas
+        </h1>
+        <p className="mt-2 text-sm text-[#525b6c]">
+          Tambahkan kelas dan siswa terlebih dahulu di panel Admin untuk memakai
+          LMS Coach.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 border-b border-[#e4dfd8] pb-5 md:flex-row md:items-end md:justify-between">
@@ -480,6 +505,10 @@ export function CoachDashboard({
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!newStuName.trim()) return;
+                if (newStuPassword.length < 6) {
+                  setNewStuFeedback("Password awal minimal 6 karakter.");
+                  return;
+                }
                 setNewStuFeedback(null);
                 const uname = `${newStuName
                   .trim()
@@ -520,9 +549,10 @@ export function CoachDashboard({
                     stuId
                   );
                   setNewStuFeedback(
-                    `Akun login @${uname} (password: ${newStuPassword}) aktif dan siap dipakai masuk.`
+                    `Akun login @${uname} aktif dan siap dipakai masuk dengan password yang Anda isi.`
                   );
                   setNewStuName("");
+                  setNewStuPassword("");
                 } catch {
                   setNewStuFeedback("Gagal menghubungi server akun.");
                 }
@@ -573,13 +603,33 @@ export function CoachDashboard({
                   >
                     Password awal
                   </label>
-                  <input
-                    id="coach-new-stu-pass"
-                    type="text"
-                    value={newStuPassword}
-                    onChange={(e) => setNewStuPassword(e.target.value)}
-                    className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 text-sm text-[#161b26]"
-                  />
+                  <div className="relative">
+                    <input
+                      id="coach-new-stu-pass"
+                      type={showNewStuPassword ? "text" : "password"}
+                      value={newStuPassword}
+                      onChange={(e) => setNewStuPassword(e.target.value)}
+                      autoComplete="new-password"
+                      required
+                      minLength={6}
+                      aria-describedby="coach-new-stu-pass-hint"
+                      className="w-full rounded-md border border-[#cfc8be] bg-white px-3 py-2 pr-24 text-sm text-[#161b26]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewStuPassword((v) => !v)}
+                      aria-pressed={showNewStuPassword}
+                      className="absolute inset-y-0 right-0 rounded-md px-3 text-xs font-semibold text-[#c04954] hover:text-[#a73a44]"
+                    >
+                      {showNewStuPassword ? "Sembunyikan" : "Tampilkan"}
+                    </button>
+                  </div>
+                  <p
+                    id="coach-new-stu-pass-hint"
+                    className="mt-1 text-xs text-[#667085]"
+                  >
+                    Minimal 6 karakter. Bagikan secara pribadi kepada siswa.
+                  </p>
                 </div>
                 <button
                   type="submit"

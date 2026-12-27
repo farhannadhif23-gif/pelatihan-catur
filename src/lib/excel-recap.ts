@@ -103,6 +103,12 @@ function safeExcelText(value: string | null | undefined): string {
   return raw;
 }
 
+/** Sanitize user-entered text only; an empty value falls back to a literal placeholder. */
+export function cellText(value: string | null | undefined, fallback = "-"): string {
+  const raw = (value ?? "").trim();
+  return raw ? safeExcelText(value) : fallback;
+}
+
 function getQuotaStyle(remaining: number): {
   label: string;
   bg: string;
@@ -629,7 +635,7 @@ export async function buildAttendanceSppWorkbookBuffer(
       row.getCell(7).value = safeExcelText(rec.instructorName || "Belum dicatat");
       applyZebraCell(row.getCell(7), idx, "left");
 
-      row.getCell(8).value = safeExcelText(rec.note || "-");
+      row.getCell(8).value = cellText(rec.note);
       applyZebraCell(row.getCell(8), idx, "left");
     });
 
@@ -733,7 +739,7 @@ export async function buildAttendanceSppWorkbookBuffer(
       const row = wsLedger.getRow(r);
       row.height = 22;
       const stu = studentMap.get(entry.studentId);
-      const clsName = stu ? classMap.get(stu.classId)?.name ?? stu.classId : "-";
+      const clsName = stu ? classMap.get(stu.classId)?.name ?? stu.classId : "";
       const amt = entry.amountIdr ?? 0;
       const delta = Number(entry.deltaSessions) || 0;
       totalAmountIdr += amt;
@@ -748,7 +754,7 @@ export async function buildAttendanceSppWorkbookBuffer(
       row.getCell(3).value = safeExcelText(stu?.name ?? entry.studentId);
       applyZebraCell(row.getCell(3), idx, "left", true);
 
-      row.getCell(4).value = safeExcelText(clsName);
+      row.getCell(4).value = cellText(clsName);
       applyZebraCell(row.getCell(4), idx, "left");
 
       const amtCell = row.getCell(5);

@@ -7,10 +7,11 @@ const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
 
 /**
  * Neutralize CSV formula injection (Excel/Sheets DDE) and properly escape double quotes.
+ * Only strings are escaped: a negative number must stay numeric so Excel can sum it.
  */
 export function sanitizeCsvCell(value: string | number | boolean | null | undefined): string {
   const raw = String(value ?? "");
-  const safe = FORMULA_PREFIX_RE.test(raw) ? `'${raw}` : raw;
+  const safe = typeof value === "string" && FORMULA_PREFIX_RE.test(raw) ? `'${raw}` : raw;
   const escaped = safe.replace(/"/g, '""');
   return `"${escaped}"`;
 }
@@ -89,6 +90,13 @@ const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function isIsoDate(value: string | undefined | null): value is string {
   return Boolean(value && ISO_DATE_RE.test(value.trim()));
+}
+
+/** Add whole calendar days to an ISO date (YYYY-MM-DD); UTC arithmetic avoids DST drift. */
+export function addDaysToIsoDate(isoDate: string, days: number): string {
+  const baseMs = Date.parse(`${isoDate}T00:00:00Z`);
+  if (!Number.isFinite(baseMs)) return isoDate;
+  return new Date(baseMs + days * 86_400_000).toISOString().slice(0, 10);
 }
 
 /** Exact integer calendar-day difference (toIso - fromIso) */

@@ -311,7 +311,7 @@ export function PuzzlesView({
   }, [currentPuzzle?.id, mode, resetBoardForPuzzle, currentPuzzle]);
 
   const finishRush = useCallback(
-    (finalScore: number, reason: "time" | "lives" | "cleared") => {
+    (finalScore: number, reason: "time" | "lives" | "cleared" | "manual") => {
       stopRushTimer();
       clearOppTimer();
       setRushRunning(false);
@@ -326,6 +326,8 @@ export function PuzzlesView({
           ? `Waktu Puzzle Rush habis! Skor akhirmu: ${finalScore} puzzle (+${xp} XP).`
           : reason === "cleared"
           ? `Luar biasa! Kamu menyapu bersih seluruh ${finalScore} puzzle di bank soal (+${xp} XP)!`
+          : reason === "manual"
+          ? `Puzzle Rush diakhiri. Skor akhirmu: ${finalScore} puzzle (+${xp} XP).`
           : `3 nyawa habis! Skor akhir Puzzle Rush: ${finalScore} puzzle (+${xp} XP).`
       );
     },
@@ -1027,7 +1029,7 @@ export function PuzzlesView({
           ) : (
             <button
               type="button"
-              onClick={() => finishRush(rushScoreRef.current, "time")}
+              onClick={() => finishRush(rushScoreRef.current, "manual")}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#cfc8be] bg-white px-3.5 py-2 text-xs font-semibold text-[#161b26] hover:bg-[#f1ede8]"
             >
               Akhiri &amp; Simpan Skor

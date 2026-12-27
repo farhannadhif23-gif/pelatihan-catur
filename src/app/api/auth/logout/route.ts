@@ -16,7 +16,13 @@ export async function POST(req: NextRequest) {
   }
   const session = await getServerSession();
   if (session) {
-    await revokeUserSessions(session.username);
+    // Logout must always clear the cookie. If the account store is unreachable the
+    // session version cannot be bumped, but the user must not stay signed in locally.
+    try {
+      await revokeUserSessions(session.username);
+    } catch (error) {
+      console.error("[AUTH] SESSION_REVOKE_FAILED", error);
+    }
   }
 
   const isHttps = isHttpsRequest(req);
