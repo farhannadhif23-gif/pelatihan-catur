@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { SessionUser } from "@/lib/auth";
-import { sanitizeCsvCell, todayWibIso } from "@/lib/security";
+import { randomId, sanitizeCsvCell, todayWibIso } from "@/lib/security";
 import { useSsci } from "@/lib/store";
 import {
   ATTENDANCE_STATUS_META,
@@ -406,7 +406,7 @@ export function AdminAttendanceSppView({
     try {
       const res = await fetch("/api/spp", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": randomId() },
         body: JSON.stringify({
           action: "topup",
           studentId,
@@ -457,7 +457,7 @@ export function AdminAttendanceSppView({
     try {
       const res = await fetch("/api/spp", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": randomId() },
         body: JSON.stringify({
           action: "bulk_topup",
           studentIds: ids,

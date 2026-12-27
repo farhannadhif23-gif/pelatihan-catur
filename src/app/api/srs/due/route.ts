@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/errors";
 import { getServerSession, isSameOriginRequest } from "@/lib/auth";
 import {
   listSrsCards,
@@ -176,10 +177,13 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ card }, { status: 201 });
-  } catch {
-    return NextResponse.json(
-      { error: "Gagal menambahkan kartu ke Bank Latihan Ulang." },
-      { status: 500 }
-    );
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "SRS_CARD_LIMIT_REACHED") {
+      return NextResponse.json(
+        { error: "Batas maksimal 300 kartu SRS per siswa telah tercapai." },
+        { status: 400 }
+      );
+    }
+    return apiErrorResponse(error, "/api/srs/due", "Gagal menambahkan kartu ke Bank Latihan Ulang.");
   }
 }

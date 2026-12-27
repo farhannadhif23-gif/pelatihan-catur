@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/errors";
 import { getServerSession, isSameOriginRequest } from "@/lib/auth";
 import {
   getWorkspacePayload,
@@ -132,10 +133,7 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ session: saved }, { status: 201 });
-  } catch {
-    return NextResponse.json(
-      { error: "Gagal menyimpan skor Board Vision." },
-      { status: 500 }
-    );
+  } catch (error) {
+    return apiErrorResponse(error, "/api/vision/sessions", "Gagal menyimpan skor Board Vision.");
   }
 }

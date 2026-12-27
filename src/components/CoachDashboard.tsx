@@ -72,6 +72,9 @@ export function CoachDashboard({
     students[0]?.id ?? ""
   );
   const [showNewStuPassword, setShowNewStuPassword] = useState(false);
+  const [newStuBusy, setNewStuBusy] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportManualUrl, setReportManualUrl] = useState<string | null>(null);
 
   const [newStuName, setNewStuName] = useState("");
   const [newStuAge, setNewStuAge] = useState("9");
@@ -196,22 +199,35 @@ export function CoachDashboard({
 
   async function handleCopyParentReport(studentId: string) {
     setReportBusy(true);
+    setReportError(null);
+    setReportManualUrl(null);
     try {
       const res = await fetch("/api/reports/token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ studentId }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as { path: string };
-        const fullUrl =
-          typeof window !== "undefined"
-            ? `${window.location.origin}${data.path}`
-            : data.path;
-        await navigator.clipboard?.writeText(fullUrl).catch(() => {});
+      const data = (await res.json().catch(() => null)) as { path?: string } | null;
+      if (!res.ok || !data?.path) {
+        setReportError("Tautan rapor gagal dibuat. Coba lagi beberapa saat.");
+        return;
+      }
+      const fullUrl =
+        typeof window !== "undefined"
+          ? `${window.location.origin}${data.path}`
+          : data.path;
+      const copied = await navigator.clipboard
+        ?.writeText(fullUrl)
+        .then(() => true, () => false);
+      if (copied) {
         setReportCopiedFor(studentId);
         setTimeout(() => setReportCopiedFor(null), 3000);
+      } else {
+        // Clipboard unavailable (e.g. insecure origin): show the link for a manual copy.
+        setReportManualUrl(fullUrl);
       }
+    } catch {
+      setReportError("Koneksi terputus. Tautan rapor gagal dibuat.");
     } finally {
       setReportBusy(false);
     }
@@ -504,7 +520,7 @@ export function CoachDashboard({
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                if (!newStuName.trim()) return;
+                if (newStuBusy || !newStuName.trim()) return;
                 if (newStuPassword.length < 6) {
                   setNewStuFeedback("Password awal minimal 6 karakter.");
                   return;
@@ -519,6 +535,7 @@ export function CoachDashboard({
                   .toLowerCase()}@ssci.id`;
                 const stuId = `stu-${Date.now()}`;
 
+                setNewStuBusy(true);
                 try {
                   const res = await fetch("/api/auth/users", {
                     method: "POST",
@@ -555,6 +572,8 @@ export function CoachDashboard({
                   setNewStuPassword("");
                 } catch {
                   setNewStuFeedback("Gagal menghubungi server akun.");
+                } finally {
+                  setNewStuBusy(false);
                 }
               }}
               className="space-y-3 rounded-xl border border-[#e4dfd8] bg-white p-5"
@@ -633,10 +652,11 @@ export function CoachDashboard({
                 </div>
                 <button
                   type="submit"
-                  className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-md bg-[#c04954] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44]"
+                  disabled={newStuBusy}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-md bg-[#c04954] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#a73a44] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Daftarkan
+                  {newStuBusy ? "Menyimpan…" : "Daftarkan"}
                 </button>
               </div>
               {newStuFeedback && (
@@ -682,6 +702,16 @@ export function CoachDashboard({
                     </>
                   )}
                 </button>
+                {reportError && (
+                  <p role="alert" className="mt-2 text-xs font-semibold text-[#b42318]">
+                    {reportError}
+                  </p>
+                )}
+                {reportManualUrl && (
+                  <p className="mt-2 break-all rounded-md border border-[#e4dfd8] bg-white p-2 text-xs text-[#525b6c]">
+                    Salin manual tautan berikut: {reportManualUrl}
+                  </p>
+                )}
               </div>
 
               <div className="mt-4 divide-y divide-[#e4dfd8]">

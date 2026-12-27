@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/errors";
 import { INITIAL_STUDENTS } from "@/data/student-roster";
 import { getServerSession, isSameOriginRequest } from "@/lib/auth";
 import {
+  addSppLedgerEntriesBatch,
   addSppLedgerEntry,
   deleteSppLedgerEntry,
   getAllStudentsSppSummaries,
@@ -17,6 +19,12 @@ function isValidCalendarDate(value: string | null | undefined): value is string 
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const dt = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === value;
+}
+
+/** Optional idempotency key from the client; a replayed submit must not double-credit. */
+function readIdempotencyKey(req: NextRequest): string | undefined {
+  const key = req.headers.get("Idempotency-Key");
+  return key && /^[a-z0-9-]{16,80}$/i.test(key) ? key : undefined;
 }
 
 async function resolveSchoolStudentIds(): Promise<string[]> {
@@ -161,19 +169,17 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const entries = [];
-      for (const sid of targets) {
-        entries.push(
-          await addSppLedgerEntry({
-            studentId: sid,
-            deltaSessions: delta,
-            amountIdr,
-            paymentDate,
-            note: note || `Paket +${delta} Sesi SPP`,
-            recordedBy: session.name,
-          })
-        );
-      }
+      const entries = await addSppLedgerEntriesBatch(
+        targets.map((sid) => ({
+          studentId: sid,
+          deltaSessions: delta,
+          amountIdr,
+          paymentDate,
+          note: note || `Paket +${delta} Sesi SPP`,
+          recordedBy: session.name,
+        })),
+        readIdempotencyKey(req)
+      );
       const summaries = await getAllStudentsSppSummaries(Array.from(validIds));
       return NextResponse.json({ ok: true, entries, summaries }, { status: 201 });
     }
@@ -186,25 +192,25 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const entry = await addSppLedgerEntry({
-      studentId,
-      deltaSessions: delta,
-      amountIdr,
-      paymentDate,
-      note: note || (delta > 0 ? `Pembayaran Paket +${delta} Sesi` : `Koreksi ${delta} Sesi`),
-      recordedBy: session.name,
-    });
+    const entry = await addSppLedgerEntry(
+      {
+        studentId,
+        deltaSessions: delta,
+        amountIdr,
+        paymentDate,
+        note: note || (delta > 0 ? `Pembayaran Paket +${delta} Sesi` : `Koreksi ${delta} Sesi`),
+        recordedBy: session.name,
+      },
+      readIdempotencyKey(req)
+    );
 
     const summaries = await getAllStudentsSppSummaries(Array.from(validIds));
     return NextResponse.json(
       { ok: true, entry, summaries },
       { status: 201 }
     );
-  } catch {
-    return NextResponse.json(
-      { error: "Gagal menyimpan transaksi SPP." },
-      { status: 500 }
-    );
+  } catch (error) {
+    return apiErrorResponse(error, "/api/spp", "Gagal menyimpan transaksi SPP.");
   }
 }
 

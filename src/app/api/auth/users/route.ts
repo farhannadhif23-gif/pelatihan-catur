@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/errors";
 import {
   changeOwnPassword,
   clearLoginAttempt,
@@ -248,10 +249,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ ok: true, user: result.user }, { status: 201 });
-  } catch {
-    return NextResponse.json(
-      { error: "Gagal menyimpan perubahan akun." },
-      { status: 500 }
-    );
+  } catch (error) {
+    return apiErrorResponse(error, "/api/auth/users", "Gagal menyimpan perubahan akun.");
   }
 }

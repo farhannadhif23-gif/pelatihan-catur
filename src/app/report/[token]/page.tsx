@@ -199,7 +199,7 @@ export default async function ParentReportPage({
               {student.puzzleRating}
             </p>
             <p className="text-xs text-[#525b6c] tabular-nums">
-              {totalStars} bintang · {student.solvedPuzzleIds.length} puzzle
+              {totalStars} bintang · {(student.solvedPuzzleIds ?? []).length} puzzle
             </p>
           </div>
           <div className="border-r border-[#e4dfd8] p-4">

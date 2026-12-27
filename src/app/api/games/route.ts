@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/errors";
 import { getServerSession, isSameOriginRequest } from "@/lib/auth";
 import { listGames, saveAnalyzedGame } from "@/lib/db/repository";
 import type {
@@ -152,10 +153,7 @@ export async function POST(req: NextRequest) {
     }, requestId);
 
     return NextResponse.json(resultRecord, { status: 201 });
-  } catch {
-    return NextResponse.json(
-      { error: "Gagal menyimpan hasil analisis partai." },
-      { status: 500 }
-    );
+  } catch (error) {
+    return apiErrorResponse(error, "/api/games", "Gagal menyimpan hasil analisis partai.");
   }
 }

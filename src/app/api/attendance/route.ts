@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/errors";
 import { INITIAL_CLASSES } from "@/data/curriculum";
 import { INITIAL_STUDENTS } from "@/data/student-roster";
 import { getServerSession, isSameOriginRequest } from "@/lib/auth";
@@ -238,11 +239,8 @@ export async function POST(req: NextRequest) {
       records: saved,
       summaries,
     });
-  } catch {
-    return NextResponse.json(
-      { error: "Gagal menyimpan daftar hadir ke database." },
-      { status: 500 }
-    );
+  } catch (error) {
+    return apiErrorResponse(error, "/api/attendance", "Gagal menyimpan daftar hadir ke database.");
   }
 }
 

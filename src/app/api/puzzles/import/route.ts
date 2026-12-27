@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Chess } from "chess.js";
+import { logWarn } from "@/lib/server/errors";
 import { getServerSession } from "@/lib/auth";
 import { validatePuzzleFide } from "@/lib/puzzle-validator";
 import { isValidLichessPuzzleId } from "@/lib/security";
@@ -174,8 +175,8 @@ function inferChessComTheme(fen: string, uciMoves: string[]): PuzzleTheme {
       if (uciMoves.length <= 3) return "mateIn2";
     }
     if (uciMoves.some((u) => u.length === 5)) return "promotion";
-  } catch {
-    // ignore
+  } catch (error) {
+    logWarn("PUZZLE_THEME_INFERENCE_FAILED", error);
   }
   return "fork";
 }

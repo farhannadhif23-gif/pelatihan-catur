@@ -501,7 +501,20 @@ export function GameReviewView({
           tip: data.tip ?? "Terus berlatih setiap hari!",
           cached: data.cached,
         });
+      } else {
+        setAiCard({
+          headline: "Pipo sedang istirahat",
+          explanation:
+            "Layanan Coach Pipo sedang terganggu. Coba lagi beberapa saat, ya.",
+          tip: "Sementara itu, gunakan tombol Hint atau grafik evaluasi untuk mempelajari langkah ini.",
+        });
       }
+    } catch {
+      setAiCard({
+        headline: "Pipo sedang istirahat",
+        explanation: "Koneksi ke Coach Pipo terputus. Periksa internetmu lalu coba lagi.",
+        tip: "Sementara itu, gunakan tombol Hint atau grafik evaluasi untuk mempelajari langkah ini.",
+      });
     } finally {
       setAiLoading(false);
     }

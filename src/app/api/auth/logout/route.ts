@@ -6,6 +6,7 @@ import {
   revokeUserSessions,
   SESSION_COOKIE_NAME,
 } from "@/lib/auth";
+import { logError } from "@/lib/server/errors";
 
 export async function POST(req: NextRequest) {
   if (!isSameOriginRequest(req)) {
@@ -21,7 +22,7 @@ export async function POST(req: NextRequest) {
     try {
       await revokeUserSessions(session.username);
     } catch (error) {
-      console.error("[AUTH] SESSION_REVOKE_FAILED", error);
+      logError("SESSION_REVOKE_FAILED", error, { route: "/api/auth/logout" });
     }
   }
 

@@ -2,7 +2,12 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
-import { ensurePostgresTables, getDb, isPostgresConfigured } from "@/lib/db/client";
+import {
+  ensurePostgresTables,
+  getDb,
+  isPostgresConfigured,
+  StoreUnavailableError,
+} from "@/lib/db/client";
 import {
   ssciAiCache,
   ssciAiUsageDaily,
@@ -15,6 +20,7 @@ import {
 } from "@/lib/db/schema";
 import { INITIAL_STUDENTS } from "@/data/student-roster";
 import { todayWibIso } from "@/lib/security";
+import { logError, logWarn } from "@/lib/server/errors";
 import {
   createEmptyThemeStats,
   type AiCacheStats,
@@ -108,7 +114,8 @@ function readLocalStore(): LocalDbStore {
       } else {
         globalStore.__ssciLocalV3Db = structuredClone(EMPTY_LOCAL_STORE);
       }
-    } catch {
+    } catch (error) {
+      logError("LOCAL_STORE_READ_FAILED", error);
       globalStore.__ssciLocalV3Db = structuredClone(EMPTY_LOCAL_STORE);
     }
   }
@@ -128,15 +135,41 @@ function persistLocalStore(throwOnError = false) {
   } catch (error) {
     try {
       if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
-    } catch {
-      // Ignore cleanup errors
+    } catch (cleanupError) {
+      logWarn("LOCAL_STORE_TMP_CLEANUP_FAILED", cleanupError);
     }
     if (throwOnError) throw error;
   }
 }
 
+/** Apply a mutation to the local store and persist it; a failed write rolls the mutation back. */
+function mutateLocalStore<T>(mutate: (store: LocalDbStore) => T): T {
+  const store = readLocalStore();
+  const snapshot = structuredClone(store);
+  const result = mutate(store);
+  try {
+    persistLocalStore(true);
+  } catch (error) {
+    // Restore in place so the globalThis cache keeps its identity.
+    Object.assign(store, snapshot);
+    throw error;
+  }
+  return result;
+}
+
 export function getStorageMode(): "postgresql" | "local-server-json" {
   return isPostgresConfigured() ? "postgresql" : "local-server-json";
+}
+
+/**
+ * Resolve the backend for one repository call. With DATABASE_URL set, PostgreSQL is
+ * mandatory: an unreachable database throws instead of silently using the local JSON
+ * file, which would hide payments and attendance recorded during an outage.
+ */
+async function shouldUsePostgres(): Promise<boolean> {
+  if (!isPostgresConfigured()) return false;
+  if (await ensurePostgresTables()) return true;
+  throw new StoreUnavailableError();
 }
 
 // ================= LEITNER 4-STAGE SRS SCHEDULE (1 -> 3 -> 7 -> 14 DAYS) =================
@@ -197,7 +230,7 @@ export function computeNextSrsState(
 
 // ================= WORKSPACE STATE SYNC =================
 export async function getWorkspacePayload(): Promise<Record<string, unknown> | null> {
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const rows = await db
       .select()
@@ -223,8 +256,7 @@ async function updateWorkspacePayload(
     return next;
   };
 
-  if (isPostgresConfigured()) {
-    if (!(await ensurePostgresTables())) throw new Error("Workspace database unavailable");
+  if (await shouldUsePostgres()) {
     await getDb()!.transaction(async (tx) => {
       await tx.insert(ssciWorkspaceState).values({ key: "main", payload: {} }).onConflictDoNothing();
       const [row] = await tx.select({ payload: ssciWorkspaceState.payload })
@@ -500,7 +532,7 @@ export async function getAiQuotaStatus(
   const key = `${userId}:${todayIso}`;
   let used = 0;
 
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const rows = await db
       .select()
@@ -527,7 +559,7 @@ export async function consumeServerAiQuota(
   const limit = await getGlobalAiDailyLimit();
   const key = `${userId}:${todayIso}`;
 
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const rows = await db
       .insert(ssciAiUsageDaily)
@@ -587,6 +619,28 @@ export async function consumeServerAiQuota(
   };
 }
 
+/** Give one quota unit back when a provider call fails after the unit was consumed. */
+export async function refundServerAiQuota(
+  userId: string,
+  todayIso: string = todayWibIso()
+): Promise<void> {
+  const key = `${userId}:${todayIso}`;
+  if (await shouldUsePostgres()) {
+    const db = getDb()!;
+    await db
+      .update(ssciAiUsageDaily)
+      .set({
+        count: sql`GREATEST(${ssciAiUsageDaily.count} - 1, 0)`,
+        updatedAt: new Date(),
+      })
+      .where(eq(ssciAiUsageDaily.usageKey, key));
+    return;
+  }
+  mutateLocalStore((store) => {
+    store.aiUsageDaily[key] = Math.max(0, (store.aiUsageDaily[key] ?? 0) - 1);
+  });
+}
+
 // ================= SRS CARDS =================
 export interface UpsertSrsCardInput {
   studentId: string;
@@ -608,16 +662,73 @@ function normalizeFenKey(fen: string): string {
   return parts.slice(0, 4).join(" ");
 }
 
+const MAX_SRS_CARDS_PER_STUDENT = 300;
+
+/** Enforced in the repository so every call path (route, game save) shares one cap. */
+export class SrsCardLimitError extends Error {
+  readonly code = "SRS_CARD_LIMIT_REACHED";
+  constructor() {
+    super(`Batas maksimal ${MAX_SRS_CARDS_PER_STUDENT} kartu SRS per siswa telah tercapai.`);
+    this.name = "SrsCardLimitError";
+  }
+}
+
 export async function upsertSrsCard(input: UpsertSrsCardInput): Promise<SrsCard> {
   const now = new Date();
   const nextReview = input.dueImmediately
     ? now
     : new Date(now.getTime() + 24 * 60 * 60 * 1000);
   const fenKey = normalizeFenKey(input.fen);
+  const reset = {
+    stage: 1 as const,
+    cleanStreak: 0,
+    status: "learning" as const,
+    nextReviewAt: nextReview,
+    sourceLabel: input.sourceLabel,
+  };
 
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
-    const existing = await db
+    // Match on the normalized position (first 4 FEN fields), exactly like the local store.
+    const studentCards = await db
+      .select()
+      .from(ssciSrsCards)
+      .where(eq(ssciSrsCards.studentId, input.studentId));
+    const existing = studentCards.find((row) => normalizeFenKey(row.fen) === fenKey);
+
+    if (existing) {
+      const updated = await db
+        .update(ssciSrsCards)
+        .set(reset)
+        .where(eq(ssciSrsCards.id, existing.id))
+        .returning();
+      return mapDbSrsCard(updated[0]);
+    }
+
+    if (studentCards.length >= MAX_SRS_CARDS_PER_STUDENT) throw new SrsCardLimitError();
+
+    const id = `srs-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    // Two concurrent requests for the same position: the unique index absorbs the loser.
+    const inserted = await db
+      .insert(ssciSrsCards)
+      .values({
+        id,
+        studentId: input.studentId,
+        sourceType: input.sourceType,
+        sourceId: input.sourceId ?? null,
+        theme: input.theme,
+        fen: input.fen,
+        solutionMovesJson: input.solutionMoves,
+        orientation: input.orientation,
+        hint: input.hint,
+        explanation: input.explanation,
+        ...reset,
+      })
+      .onConflictDoNothing({ target: [ssciSrsCards.studentId, ssciSrsCards.fen] })
+      .returning();
+    if (inserted[0]) return mapDbSrsCard(inserted[0]);
+
+    const [twin] = await db
       .select()
       .from(ssciSrsCards)
       .where(
@@ -627,64 +738,31 @@ export async function upsertSrsCard(input: UpsertSrsCardInput): Promise<SrsCard>
         )
       )
       .limit(1);
-
-    if (existing[0]) {
-      const updated = await db
-        .update(ssciSrsCards)
-        .set({
-          stage: 1,
-          cleanStreak: 0,
-          status: "learning",
-          nextReviewAt: nextReview,
-          sourceLabel: input.sourceLabel,
-        })
-        .where(eq(ssciSrsCards.id, existing[0].id))
-        .returning();
-      return mapDbSrsCard(updated[0]);
-    }
-
-    const id = `srs-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const inserted = await db
-      .insert(ssciSrsCards)
-      .values({
-        id,
-        studentId: input.studentId,
-        sourceType: input.sourceType,
-        sourceId: input.sourceId ?? null,
-        sourceLabel: input.sourceLabel,
-        theme: input.theme,
-        fen: input.fen,
-        solutionMovesJson: input.solutionMoves,
-        orientation: input.orientation,
-        hint: input.hint,
-        explanation: input.explanation,
-        stage: 1,
-        cleanStreak: 0,
-        status: "learning",
-        nextReviewAt: nextReview,
-      })
+    // The conflict target is (student_id, fen), so a missing twin means the winning row went
+    // away in between. That is not the card limit; never report it as one.
+    if (!twin) throw new Error("SRS_CARD_CONFLICT_UNRESOLVED");
+    const updated = await db
+      .update(ssciSrsCards)
+      .set(reset)
+      .where(eq(ssciSrsCards.id, twin.id))
       .returning();
-    return mapDbSrsCard(inserted[0]);
+    return mapDbSrsCard(updated[0]);
   }
 
   const store = readLocalStore();
   const idx = store.srsCards.findIndex(
     (c) => c.studentId === input.studentId && normalizeFenKey(c.fen) === fenKey
   );
+  const studentCardCount = store.srsCards.filter((c) => c.studentId === input.studentId).length;
+  if (idx < 0 && studentCardCount >= MAX_SRS_CARDS_PER_STUDENT) throw new SrsCardLimitError();
 
   if (idx >= 0) {
-    const prev = store.srsCards[idx];
-    const updated: SrsCard = {
-      ...prev,
-      sourceLabel: input.sourceLabel,
-      stage: 1,
-      cleanStreak: 0,
-      status: "learning",
-      nextReviewAt: nextReview.toISOString(),
-    };
-    store.srsCards[idx] = updated;
-    persistLocalStore();
-    return updated;
+    let updated: SrsCard | undefined;
+    mutateLocalStore((current) => {
+      updated = { ...current.srsCards[idx], ...reset, nextReviewAt: nextReview.toISOString() };
+      current.srsCards[idx] = updated;
+    });
+    return updated!;
   }
 
   const created: SrsCard = {
@@ -705,8 +783,9 @@ export async function upsertSrsCard(input: UpsertSrsCardInput): Promise<SrsCard>
     nextReviewAt: nextReview.toISOString(),
     createdAt: now.toISOString(),
   };
-  store.srsCards.unshift(created);
-  persistLocalStore();
+  mutateLocalStore((current) => {
+    current.srsCards.unshift(created);
+  });
   return created;
 }
 
@@ -733,7 +812,7 @@ function mapDbSrsCard(row: typeof ssciSrsCards.$inferSelect): SrsCard {
 }
 
 export async function listSrsCards(studentId?: string): Promise<SrsCard[]> {
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const rows = studentId
       ? await db
@@ -757,7 +836,7 @@ export async function reviewSrsCard(
 ): Promise<SrsCard | null> {
   const now = new Date();
 
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const rows = await db
       .select()
@@ -831,7 +910,8 @@ export async function saveAnalyzedGame(
     createdAt: now.toISOString(),
   };
 
-  if (await ensurePostgresTables()) {
+  let isNew = true;
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const inserted = await db.insert(ssciGames).values({
       id,
@@ -854,6 +934,7 @@ export async function saveAnalyzedGame(
       createdAt: now,
     }).onConflictDoNothing().returning();
     if (!inserted.length) {
+      isNew = false;
       const [saved] = await db.select().from(ssciGames).where(eq(ssciGames.id, id)).limit(1);
       if (!saved) throw new Error("Saved game unavailable");
       game = mapDbGame(saved);
@@ -862,6 +943,7 @@ export async function saveAnalyzedGame(
     const store = readLocalStore();
     const saved = store.games.find((item) => item.id === id);
     if (saved) {
+      isNew = false;
       game = saved;
     } else {
       const previous = store.games;
@@ -886,24 +968,32 @@ export async function saveAnalyzedGame(
       p.bestMoveUci.length >= 4
   );
 
+  // An idempotent replay must not reset the student's SRS progress back to stage 1.
+  if (!isNew) return { game, srsCardsCreated: 0 };
+
   let srsCardsCreated = 0;
   for (const ply of blunderPlies.slice(0, 4)) {
-    await upsertSrsCard({
-      studentId: game.studentId,
-      sourceType: "game_blunder",
-      sourceId: game.id,
-      sourceLabel: `Partai vs ${game.opponentName} · Langkah ${ply.moveNumber}`,
-      theme: "blunder",
-      fen: ply.fenBefore,
-      solutionMoves: [ply.bestMoveUci],
-      orientation: game.playerColor,
-      hint: `Kamu sempat memainkan ${ply.movePlayedSan} (Blunder -${(
-        ply.cpl / 100
-      ).toFixed(1)} pion). Cari langkah terbaik untuk menyelamatkan atau memenangkan posisi!`,
-      explanation: `Langkah terbaik Stockfish adalah ${ply.bestMoveSan} dibandingkan ${ply.movePlayedSan}.`,
-      dueImmediately: true,
-    });
-    srsCardsCreated += 1;
+    try {
+      await upsertSrsCard({
+        studentId: game.studentId,
+        sourceType: "game_blunder",
+        sourceId: game.id,
+        sourceLabel: `Partai vs ${game.opponentName} · Langkah ${ply.moveNumber}`,
+        theme: "blunder",
+        fen: ply.fenBefore,
+        solutionMoves: [ply.bestMoveUci],
+        orientation: game.playerColor,
+        hint: `Kamu sempat memainkan ${ply.movePlayedSan} (Blunder -${(
+          ply.cpl / 100
+        ).toFixed(1)} pion). Cari langkah terbaik untuk menyelamatkan atau memenangkan posisi!`,
+        explanation: `Langkah terbaik Stockfish adalah ${ply.bestMoveSan} dibandingkan ${ply.movePlayedSan}.`,
+        dueImmediately: true,
+      });
+      srsCardsCreated += 1;
+    } catch (error) {
+      // The game is already saved; a card that cannot be created must not fail the request.
+      logWarn("GAME_SRS_CARD_FAILED", error, { gameId: game.id });
+    }
   }
 
   return { game, srsCardsCreated };
@@ -933,7 +1023,7 @@ function mapDbGame(row: typeof ssciGames.$inferSelect): AnalyzedGameRecord {
 }
 
 export async function listGames(studentId?: string): Promise<AnalyzedGameRecord[]> {
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const rows = studentId
       ? await db
@@ -954,7 +1044,7 @@ export async function markGameRetrySolved(
   studentId: string,
   plyNumber: number
 ): Promise<AnalyzedGameRecord | null> {
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const rows = await db
       .select()
@@ -962,15 +1052,31 @@ export async function markGameRetrySolved(
       .where(and(eq(ssciGames.id, gameId), eq(ssciGames.studentId, studentId)))
       .limit(1);
     if (!rows[0]) return null;
-    const plies: GameReviewPly[] = rows[0].pliesJson.map((p) =>
-      p.ply === plyNumber ? { ...p, retrySolved: true } : p
-    );
-    const updated = await db
-      .update(ssciGames)
-      .set({ pliesJson: plies })
-      .where(eq(ssciGames.id, gameId))
-      .returning();
-    return mapDbGame(updated[0]);
+    // Compare-and-swap on the previous plies: two concurrent retries on different plies of the
+    // same game must both survive instead of the last write erasing the other.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const current =
+        attempt === 0
+          ? rows[0]
+          : (
+              await db
+                .select()
+                .from(ssciGames)
+                .where(and(eq(ssciGames.id, gameId), eq(ssciGames.studentId, studentId)))
+                .limit(1)
+            )[0];
+      if (!current) return null;
+      const plies: GameReviewPly[] = current.pliesJson.map((p) =>
+        p.ply === plyNumber ? { ...p, retrySolved: true } : p
+      );
+      const updated = await db
+        .update(ssciGames)
+        .set({ pliesJson: plies })
+        .where(and(eq(ssciGames.id, gameId), eq(ssciGames.pliesJson, current.pliesJson)))
+        .returning();
+      if (updated[0]) return mapDbGame(updated[0]);
+    }
+    return null;
   }
 
   const store = readLocalStore();
@@ -1000,7 +1106,7 @@ export async function saveVisionSession(
     createdAt: now.toISOString(),
   };
 
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     await db.insert(ssciVisionSessions).values({
       id,
@@ -1030,7 +1136,7 @@ export async function listVisionSessions(
   studentId?: string,
   mode?: VisionMode
 ): Promise<VisionSessionRecord[]> {
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const rows = studentId
       ? await db
@@ -1176,7 +1282,7 @@ export function makeAiCacheKey(
 export async function getAiCache(
   cacheKey: string
 ): Promise<CachedAiResponse | null> {
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const rows = await db
       .select()
@@ -1211,7 +1317,7 @@ export async function setAiCache(
   response: CachedAiResponse
 ): Promise<void> {
   const now = new Date();
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     await db
       .insert(ssciAiCache)
@@ -1251,7 +1357,7 @@ export async function setAiCache(
 
 export async function getAiCacheStats(): Promise<AiCacheStats> {
   const storageMode = getStorageMode();
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const rows = await db
       .select()
@@ -1296,7 +1402,7 @@ export async function getAiCacheStats(): Promise<AiCacheStats> {
 }
 
 export async function clearAiCache(): Promise<number> {
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const deleted = await db.delete(ssciAiCache).returning();
     return deleted.length;
@@ -1500,12 +1606,13 @@ export async function upsertClassAttendanceBatch(input: {
     };
   });
 
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
-    for (const rec of upserted) {
-      await db
-        .insert(ssciAttendance)
-        .values({
+    // One statement keeps the whole session atomic: no half-saved batch when a row fails midway.
+    await db
+      .insert(ssciAttendance)
+      .values(
+        upserted.map((rec) => ({
           id: rec.id,
           classId: rec.classId,
           studentId: rec.studentId,
@@ -1516,38 +1623,38 @@ export async function upsertClassAttendanceBatch(input: {
           note: rec.note,
           recordedBy: rec.recordedBy,
           updatedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: [
-            ssciAttendance.classId,
-            ssciAttendance.sessionDate,
-            ssciAttendance.studentId,
-          ],
-          set: {
-            status: rec.status,
-            sppDeducted: rec.sppDeducted,
-            instructorName: rec.instructorName,
-            note: rec.note,
-            recordedBy: rec.recordedBy,
-            updatedAt: now,
-          },
-        });
-    }
+        }))
+      )
+      .onConflictDoUpdate({
+        target: [
+          ssciAttendance.classId,
+          ssciAttendance.sessionDate,
+          ssciAttendance.studentId,
+        ],
+        set: {
+          status: sql`excluded.status`,
+          sppDeducted: sql`excluded.spp_deducted`,
+          instructorName: sql`excluded.instructor_name`,
+          note: sql`excluded.note`,
+          recordedBy: sql`excluded.recorded_by`,
+          updatedAt: sql`excluded.updated_at`,
+        },
+      });
     return upserted;
   }
 
-  const store = readLocalStore();
-  const byId = new Map(store.attendanceRecords.map((r) => [r.id, r]));
-  for (const rec of upserted) {
-    byId.set(rec.id, rec);
-  }
-  store.attendanceRecords = Array.from(byId.values()).sort(
-    (a, b) =>
-      b.sessionDate.localeCompare(a.sessionDate) ||
-      a.classId.localeCompare(b.classId) ||
-      a.studentId.localeCompare(b.studentId)
-  );
-  persistLocalStore();
+  mutateLocalStore((store) => {
+    const byId = new Map(store.attendanceRecords.map((r) => [r.id, r]));
+    for (const rec of upserted) {
+      byId.set(rec.id, rec);
+    }
+    store.attendanceRecords = Array.from(byId.values()).sort(
+      (a, b) =>
+        b.sessionDate.localeCompare(a.sessionDate) ||
+        a.classId.localeCompare(b.classId) ||
+        a.studentId.localeCompare(b.studentId)
+    );
+  });
   return upserted;
 }
 
@@ -1555,7 +1662,7 @@ export async function deleteClassSessionAttendance(
   classId: string,
   sessionDate: string
 ): Promise<number> {
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const deleted = await db
       .delete(ssciAttendance)
@@ -1569,14 +1676,13 @@ export async function deleteClassSessionAttendance(
     return deleted.length;
   }
 
-  const store = readLocalStore();
-  const before = store.attendanceRecords.length;
-  store.attendanceRecords = store.attendanceRecords.filter(
-    (r) => !(r.classId === classId && r.sessionDate === sessionDate)
-  );
-  const removed = before - store.attendanceRecords.length;
-  if (removed > 0) persistLocalStore();
-  return removed;
+  return mutateLocalStore((store) => {
+    const before = store.attendanceRecords.length;
+    store.attendanceRecords = store.attendanceRecords.filter(
+      (r) => !(r.classId === classId && r.sessionDate === sessionDate)
+    );
+    return before - store.attendanceRecords.length;
+  });
 }
 
 export async function listAttendanceRecords(filters?: {
@@ -1586,7 +1692,7 @@ export async function listAttendanceRecords(filters?: {
   fromDate?: string;
   toDate?: string;
 }): Promise<AttendanceRecord[]> {
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const conds = [];
     if (filters?.classId) conds.push(eq(ssciAttendance.classId, filters.classId));
@@ -1642,17 +1748,29 @@ export async function listPublicStudentAttendance(
   return rows.slice(0, limit).map(toPublicAttendanceRecord);
 }
 
-export async function addSppLedgerEntry(input: {
+export interface SppLedgerInput {
   studentId: string;
   deltaSessions: number;
   amountIdr?: number | null;
   paymentDate?: string;
   note?: string;
   recordedBy: string;
-}): Promise<SppLedgerEntry> {
-  const now = new Date();
-  const entry: SppLedgerEntry = {
-    id: `spp-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+}
+
+/** Deterministic id when an idempotency key is supplied, so a replayed request cannot double-credit. */
+function sppEntryId(idempotencyKey: string | undefined, studentId: string): string {
+  // 72 random bits: a bulk top-up inserts many rows within the same millisecond.
+  if (!idempotencyKey) return `spp-${Date.now()}-${crypto.randomBytes(9).toString("hex")}`;
+  return `spp-${crypto
+    .createHash("sha256")
+    .update(`${idempotencyKey}:${studentId}`)
+    .digest("hex")
+    .slice(0, 32)}`;
+}
+
+function toSppLedgerEntry(input: SppLedgerInput, id: string): SppLedgerEntry {
+  return {
+    id,
     studentId: input.studentId,
     deltaSessions: Math.trunc(input.deltaSessions),
     amountIdr:
@@ -1662,32 +1780,95 @@ export async function addSppLedgerEntry(input: {
     paymentDate: input.paymentDate ?? todayWibIso(),
     note: (input.note ?? "").trim().slice(0, 160),
     recordedBy: input.recordedBy,
-    createdAt: now.toISOString(),
+    createdAt: new Date().toISOString(),
   };
+}
 
-  if (await ensurePostgresTables()) {
+function mapDbSppLedgerEntry(row: typeof ssciSppLedger.$inferSelect): SppLedgerEntry {
+  return {
+    id: row.id,
+    studentId: row.studentId,
+    deltaSessions: row.deltaSessions,
+    amountIdr: row.amountIdr,
+    paymentDate: row.paymentDate,
+    note: row.note ?? "",
+    recordedBy: row.recordedBy ?? "Admin SSCI",
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/**
+ * Insert ledger rows as one atomic write. Rows whose id already exists are skipped
+ * (idempotent replay); only the rows actually inserted are returned.
+ */
+async function insertSppLedgerRows(rows: SppLedgerEntry[]): Promise<SppLedgerEntry[]> {
+  if (rows.length === 0) return [];
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
-    await db.insert(ssciSppLedger).values({
-      id: entry.id,
-      studentId: entry.studentId,
-      deltaSessions: entry.deltaSessions,
-      amountIdr: entry.amountIdr,
-      paymentDate: entry.paymentDate,
-      note: entry.note,
-      recordedBy: entry.recordedBy ?? "Admin SSCI",
-      createdAt: now,
-    });
-    return entry;
+    const inserted = await db
+      .insert(ssciSppLedger)
+      .values(
+        rows.map((entry) => ({
+          id: entry.id,
+          studentId: entry.studentId,
+          deltaSessions: entry.deltaSessions,
+          amountIdr: entry.amountIdr,
+          paymentDate: entry.paymentDate,
+          note: entry.note,
+          recordedBy: entry.recordedBy ?? "Admin SSCI",
+          createdAt: new Date(entry.createdAt),
+        }))
+      )
+      .onConflictDoNothing({ target: ssciSppLedger.id })
+      .returning({ id: ssciSppLedger.id });
+    const insertedIds = new Set(inserted.map((row) => row.id));
+    return rows.filter((entry) => insertedIds.has(entry.id));
   }
 
-  const store = readLocalStore();
-  store.sppLedger.unshift(entry);
-  persistLocalStore();
-  return entry;
+  let fresh: SppLedgerEntry[] = [];
+  mutateLocalStore((store) => {
+    const existing = new Set(store.sppLedger.map((e) => e.id));
+    fresh = rows.filter((entry) => !existing.has(entry.id));
+    store.sppLedger = [...fresh, ...store.sppLedger];
+  });
+  return fresh;
+}
+
+async function findSppLedgerEntry(id: string): Promise<SppLedgerEntry | undefined> {
+  if (await shouldUsePostgres()) {
+    const db = getDb()!;
+    const [row] = await db
+      .select()
+      .from(ssciSppLedger)
+      .where(eq(ssciSppLedger.id, id))
+      .limit(1);
+    return row ? mapDbSppLedgerEntry(row) : undefined;
+  }
+  return readLocalStore().sppLedger.find((e) => e.id === id);
+}
+
+/** Record one ledger entry. With an idempotency key, a replay returns the original entry unchanged. */
+export async function addSppLedgerEntry(
+  input: SppLedgerInput,
+  idempotencyKey?: string
+): Promise<SppLedgerEntry> {
+  const entry = toSppLedgerEntry(input, sppEntryId(idempotencyKey, input.studentId));
+  const [inserted] = await insertSppLedgerRows([entry]);
+  return inserted ?? (await findSppLedgerEntry(entry.id)) ?? entry;
+}
+
+/** Record many ledger entries as one atomic write: all-or-nothing in PostgreSQL, one file write locally. */
+export async function addSppLedgerEntriesBatch(
+  inputs: SppLedgerInput[],
+  idempotencyKey?: string
+): Promise<SppLedgerEntry[]> {
+  return insertSppLedgerRows(
+    inputs.map((input) => toSppLedgerEntry(input, sppEntryId(idempotencyKey, input.studentId)))
+  );
 }
 
 export async function deleteSppLedgerEntry(entryId: string): Promise<boolean> {
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     const deleted = await db
       .delete(ssciSppLedger)
@@ -1696,50 +1877,55 @@ export async function deleteSppLedgerEntry(entryId: string): Promise<boolean> {
     return deleted.length > 0;
   }
 
-  const store = readLocalStore();
-  const before = store.sppLedger.length;
-  store.sppLedger = store.sppLedger.filter((e) => e.id !== entryId);
-  const removed = store.sppLedger.length < before;
-  if (removed) persistLocalStore();
-  return removed;
+  return mutateLocalStore((store) => {
+    const before = store.sppLedger.length;
+    store.sppLedger = store.sppLedger.filter((e) => e.id !== entryId);
+    return store.sppLedger.length < before;
+  });
 }
 
 export async function listSppLedgerEntries(filters?: {
   studentId?: string;
+  studentIds?: string[];
+  fromDate?: string;
+  toDate?: string;
   limit?: number | null;
 }): Promise<SppLedgerEntry[]> {
   const limit = filters?.limit === undefined ? 100 : filters.limit;
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
-    const baseQuery = filters?.studentId
-      ? db
-          .select()
-          .from(ssciSppLedger)
-          .where(eq(ssciSppLedger.studentId, filters.studentId))
-          .orderBy(desc(ssciSppLedger.paymentDate), desc(ssciSppLedger.createdAt))
-      : db
-          .select()
-          .from(ssciSppLedger)
-          .orderBy(desc(ssciSppLedger.paymentDate), desc(ssciSppLedger.createdAt));
+    const conds = [];
+    if (filters?.studentId) conds.push(eq(ssciSppLedger.studentId, filters.studentId));
+    if (filters?.studentIds?.length) {
+      conds.push(inArray(ssciSppLedger.studentId, filters.studentIds));
+    }
+    if (filters?.fromDate) conds.push(gte(ssciSppLedger.paymentDate, filters.fromDate));
+    if (filters?.toDate) conds.push(lte(ssciSppLedger.paymentDate, filters.toDate));
+    const baseQuery =
+      conds.length > 0
+        ? db
+            .select()
+            .from(ssciSppLedger)
+            .where(and(...conds))
+            .orderBy(desc(ssciSppLedger.paymentDate), desc(ssciSppLedger.createdAt))
+        : db
+            .select()
+            .from(ssciSppLedger)
+            .orderBy(desc(ssciSppLedger.paymentDate), desc(ssciSppLedger.createdAt));
 
     const rows = limit !== null ? await baseQuery.limit(limit) : await baseQuery;
 
-    return rows.map((r) => ({
-      id: r.id,
-      studentId: r.studentId,
-      deltaSessions: r.deltaSessions,
-      amountIdr: r.amountIdr,
-      paymentDate: r.paymentDate,
-      note: r.note ?? "",
-      recordedBy: r.recordedBy ?? "Admin SSCI",
-      createdAt: r.createdAt.toISOString(),
-    }));
+    return rows.map(mapDbSppLedgerEntry);
   }
 
   const sorted = readLocalStore()
-    .sppLedger.filter((e) =>
-      filters?.studentId ? e.studentId === filters.studentId : true
-    )
+    .sppLedger.filter((e) => {
+      if (filters?.studentId && e.studentId !== filters.studentId) return false;
+      if (filters?.studentIds && !filters.studentIds.includes(e.studentId)) return false;
+      if (filters?.fromDate && e.paymentDate < filters.fromDate) return false;
+      if (filters?.toDate && e.paymentDate > filters.toDate) return false;
+      return true;
+    })
     .sort(
       (a, b) =>
         b.paymentDate.localeCompare(a.paymentDate) ||
@@ -1765,7 +1951,7 @@ export async function getAllStudentsSppSummaries(
   let attRows: AttendanceRecord[] = [];
   let ledRows: SppLedgerEntry[] = [];
 
-  if (await ensurePostgresTables()) {
+  if (await shouldUsePostgres()) {
     const db = getDb()!;
     if (studentIds.length > 0) {
       const [aRows, lRows] = await Promise.all([

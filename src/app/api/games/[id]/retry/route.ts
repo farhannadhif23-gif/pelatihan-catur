@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/errors";
 import { getServerSession, isSameOriginRequest } from "@/lib/auth";
 import { markGameRetrySolved } from "@/lib/db/repository";
 
@@ -46,10 +47,7 @@ export async function PATCH(
     }
 
     return NextResponse.json({ game: updated });
-  } catch {
-    return NextResponse.json(
-      { error: "Gagal memperbarui status Retry Blunder." },
-      { status: 500 }
-    );
+  } catch (error) {
+    return apiErrorResponse(error, "/api/games/[id]/retry", "Gagal memperbarui status Retry Blunder.");
   }
 }

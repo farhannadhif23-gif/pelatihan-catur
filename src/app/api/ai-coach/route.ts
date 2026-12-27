@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse, isStoreUnavailable, logWarn } from "@/lib/server/errors";
 import { GoogleGenAI } from "@google/genai";
 import { getServerSession, isSameOriginRequest } from "@/lib/auth";
 import {
@@ -7,6 +8,7 @@ import {
   getAiCache,
   getAiQuotaStatus,
   makeAiCacheKey,
+  refundServerAiQuota,
   setAiCache,
   type CachedAiResponse,
 } from "@/lib/db/repository";
@@ -22,6 +24,7 @@ const ALLOWED_CLASSIFICATIONS = new Set([
 const FEN_RE = /^[rnbqkpRNBQKP1-8/]{15,90}\s+[wb]\s+[KQkq-]{1,4}\s+(?:-|[a-h][36])(?:\s+\d+\s+\d+)?$/;
 const UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
 const SAN_RE = /^(?:[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?|O-O(?:-O)?)[+#]?$/;
+const AI_CALL_TIMEOUT_MS = 20_000;
 
 function cleanText(raw: unknown, maxLen: number): string {
   if (typeof raw !== "string") return "";
@@ -179,6 +182,22 @@ function buildOfflineFallback(
   };
 }
 
+type QuotaStatus = Awaited<ReturnType<typeof getAiQuotaStatus>>;
+
+function quotaExceededResponse(quota: QuotaStatus): NextResponse {
+  return NextResponse.json(
+    {
+      error: `Kuota AI Coach Pipo hari ini habis (${quota.used}/${quota.limit}). Kuota diisi ulang otomatis pukul 00:00 WIB.`,
+      headline: "Kuota AI Coach Hari Ini Sudah Habis",
+      explanation: `Kamu sudah menggunakan seluruh kuota penjelasan Coach Pipo hari ini (${quota.used}/${quota.limit}). Kuota akan otomatis diisi ulang besok pukul 00:00 WIB!`,
+      tip: "Kamu tetap bisa menggunakan Eval Bar, tombol Hint Stockfish, dan Analisis Partai secara gratis tanpa batas.",
+      provider: "quota-limit",
+      quota,
+    },
+    { status: 429 }
+  );
+}
+
 export async function GET() {
   const session = await getServerSession();
   if (!session) {
@@ -206,7 +225,8 @@ export async function POST(req: NextRequest) {
   let rawBody: AiCoachRequestBody;
   try {
     rawBody = (await req.json()) as AiCoachRequestBody;
-  } catch {
+  } catch (error) {
+    logWarn("REQUEST_REJECTED", error, { route: "/api/ai-coach" });
     return NextResponse.json(
       { error: "Payload permintaan AI Coach tidak valid." },
       { status: 400 }
@@ -247,24 +267,12 @@ export async function POST(req: NextRequest) {
     gameResultText: sanitizedGameResult || undefined,
   };
 
-  // Enforce server-side daily quota (auto-resets at 00:00 WIB)
   const quotaUserId = session.studentId ?? session.id;
-  const quota = await consumeServerAiQuota(quotaUserId);
-  if (!quota.allowed) {
-    return NextResponse.json(
-      {
-        error: `Kuota AI Coach Pipo hari ini habis (${quota.used}/${quota.limit}). Kuota diisi ulang otomatis pukul 00:00 WIB.`,
-        headline: "Kuota AI Coach Hari Ini Sudah Habis",
-        explanation: `Kamu sudah menggunakan seluruh kuota penjelasan Coach Pipo hari ini (${quota.used}/${quota.limit}). Kuota akan otomatis diisi ulang besok pukul 00:00 WIB!`,
-        tip: "Kamu tetap bisa menggunakan Eval Bar, tombol Hint Stockfish, dan Analisis Partai secara gratis tanpa batas.",
-        provider: "quota-limit",
-        quota,
-      },
-      { status: 429 }
-    );
-  }
+  let quota: QuotaStatus | null = null;
+  let quotaConsumed = false;
 
   try {
+    quota = await getAiQuotaStatus(quotaUserId);
     const rawName = (session.name || body.studentName || "Juara").trim();
     const firstName = rawName.split(/\s+/)[0] || "Juara";
 
@@ -299,6 +307,7 @@ export async function POST(req: NextRequest) {
     );
 
     if (apiKey && isCacheableMove) {
+      // A cache hit costs the school nothing, so it must not spend the student's quota.
       const cached = await getAiCache(cacheKey);
       if (cached && cached.provider === "gemini-2.5-flash") {
         return NextResponse.json({
@@ -309,9 +318,19 @@ export async function POST(req: NextRequest) {
       }
     } else if (!apiKey) {
       // Never permanently cache offline local-engine fallback
+      const spent = await consumeServerAiQuota(quotaUserId);
+      quota = spent;
+      if (!spent.allowed) return quotaExceededResponse(spent);
+      quotaConsumed = true;
       const fb = buildOfflineFallback(body, firstName);
       return NextResponse.json({ ...fb, cached: false, quota });
     }
+
+    // Spend a unit only when Gemini is really about to be called (auto-resets at 00:00 WIB).
+    const spent = await consumeServerAiQuota(quotaUserId);
+    quota = spent;
+    if (!spent.allowed) return quotaExceededResponse(spent);
+    quotaConsumed = true;
 
     const ai = new GoogleGenAI({ apiKey });
 
@@ -355,6 +374,8 @@ Aturan KETAT anti-halusinasi, anti-prompt-injection, & privasi cache:
         systemInstruction,
         responseMimeType: "application/json",
         temperature: 0.4,
+        maxOutputTokens: 400,
+        httpOptions: { timeout: AI_CALL_TIMEOUT_MS },
       },
     });
 
@@ -391,7 +412,19 @@ Aturan KETAT anti-halusinasi, anti-prompt-injection, & privasi cache:
 
     const fb = buildOfflineFallback(body, firstName);
     return NextResponse.json({ ...fb, cached: false, quota });
-  } catch {
+  } catch (error) {
+    // A storage outage is not a provider failure: answer 503 instead of dressing it up as a tip.
+    const storageDown = isStoreUnavailable(error);
+    if (!storageDown) logWarn("AI_PROVIDER_FAILED", error, { route: "/api/ai-coach" });
+    if (quotaConsumed) {
+      // The student must not lose a unit for a provider failure.
+      await refundServerAiQuota(quotaUserId).catch((refundError) =>
+        logWarn("AI_QUOTA_REFUND_FAILED", refundError, { route: "/api/ai-coach" })
+      );
+    }
+    if (storageDown) {
+      return apiErrorResponse(error, "/api/ai-coach", "Analisis tidak tersedia sementara.");
+    }
     return NextResponse.json({
       headline: "Analisis Cepat Coach Pipo",
       explanation:

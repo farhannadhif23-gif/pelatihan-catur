@@ -68,6 +68,19 @@ const CLOCK_PRESETS: Record<
 const START_FEN =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
+/** Safe stand-in when the workspace has no drills yet, so the view renders an empty state. */
+const EMPTY_DRILL: PracticeDrill = {
+  id: "no-drill",
+  title: "Belum ada drill",
+  category: "Taktik",
+  description: "Tambahkan drill dari Editor Kurikum untuk memulai latihan.",
+  fen: START_FEN,
+  orientation: "white",
+  goalText: "",
+  recommendedBotId: BOT_PERSONAS[0]?.id ?? "",
+  xpReward: 0,
+};
+
 const PIECE_VALUES: Record<PieceSymbol, number> = {
   p: 1,
   n: 3,
@@ -196,7 +209,12 @@ export function PracticeBotView({
   } = useSsci();
 
   const [mode, setMode] = useState<"drill" | "sparring">("drill");
-  const [selectedDrill, setSelectedDrill] = useState<PracticeDrill>(drills[0]);
+  const firstDrill = drills[0] ?? EMPTY_DRILL;
+  const [selectedDrill, setSelectedDrill] = useState<PracticeDrill>(firstDrill);
+  useEffect(() => {
+    // Pick the first real drill as soon as one exists (fresh workspace or later admin import).
+    if (drills.length > 0 && selectedDrill.id === EMPTY_DRILL.id) setSelectedDrill(drills[0]);
+  }, [drills, selectedDrill]);
   const [selectedBot, setSelectedBot] = useState<BotPersona>(BOT_PERSONAS[1]);
   const [botTierFilter, setBotTierFilter] = useState<"all" | BotTier>("all");
   const [playerColor, setPlayerColor] = useState<Color>("w");
@@ -206,9 +224,9 @@ export function PracticeBotView({
   const [whiteClockSec, setWhiteClockSec] = useState(0);
   const [blackClockSec, setBlackClockSec] = useState(0);
 
-  const [fenHistory, setFenHistory] = useState<string[]>([drills[0].fen]);
+  const [fenHistory, setFenHistory] = useState<string[]>([firstDrill.fen]);
   const [sanMoveLog, setSanMoveLog] = useState<string[]>([]);
-  const [fen, setFen] = useState<string>(drills[0].fen);
+  const [fen, setFen] = useState<string>(firstDrill.fen);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(
     null
   );
@@ -729,17 +747,28 @@ export function PracticeBotView({
           gameResultText: gameOverText ?? undefined,
         }),
       });
-      const data = (await res.json()) as AiCoachReply;
-      if (data.quota) {
+      const data = (await res.json().catch(() => null)) as AiCoachReply | null;
+      if (data?.quota) {
         syncAiQuotaFromServer(data.quota.used, data.quota.limit);
       }
       if (res.status === 429) {
-        const lim = data.quota?.limit ?? activeStudent.aiCoachDailyLimit;
+        const lim = data?.quota?.limit ?? activeStudent.aiCoachDailyLimit;
         setAiReply({
           headline: "Kuota AI Coach Hari Ini Sudah Habis",
           explanation: `Kamu sudah menggunakan seluruh kuota penjelasan Coach Pipo hari ini (${lim}/${lim}). Kuota akan terisi ulang otomatis besok (WIB)!`,
           tip: "Kamu tetap bisa memakai Eval Bar, Hint Terbaik Stockfish, dan analisis partai gratis tanpa batas.",
           provider: "quota-limit",
+        });
+        return;
+      }
+      if (!res.ok || !data?.headline) {
+        // A failed request must not be rendered as an empty coaching card.
+        setAiReply({
+          headline: "Coach Pipo Sedang Istirahat",
+          explanation:
+            "Layanan Coach Pipo sedang terganggu. Coba lagi beberapa saat, ya.",
+          tip: "Sementara itu, perhatikan langkah terbaik dari tombol Hint.",
+          provider: "fallback",
         });
         return;
       }
@@ -1151,7 +1180,7 @@ export function PracticeBotView({
 
         {/* Right Column: Goal + Live Move Evaluation + AI Coach Pipo + 2-Col Notation */}
         <div className="space-y-4">
-          {mode === "drill" && (
+          {mode === "drill" && drills.length > 0 && (
             <div className="rounded-xl border border-[#f3cfd3] bg-[#fdf2f3] p-4">
               <p className="text-xs font-semibold text-[#a4343f]">
                 Target Drill · {selectedDrill.category}
@@ -1162,6 +1191,11 @@ export function PracticeBotView({
               <p className="mt-1 text-sm text-[#525b6c]">
                 {selectedDrill.goalText} {selectedDrill.description}
               </p>
+            </div>
+          )}
+          {mode === "drill" && drills.length === 0 && (
+            <div className="rounded-xl border border-[#e4dfd8] bg-white p-4 text-sm text-[#525b6c]">
+              Belum ada drill latihan. Tambahkan drill dari Editor Kurikum untuk memulai latihan.
             </div>
           )}
 

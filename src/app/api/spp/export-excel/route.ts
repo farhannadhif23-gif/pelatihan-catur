@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/errors";
 import { INITIAL_CLASSES } from "@/data/curriculum";
 import { INITIAL_STUDENTS } from "@/data/student-roster";
 import { getServerSession } from "@/lib/auth";
@@ -9,7 +10,7 @@ import {
   listAttendanceRecords,
   listSppLedgerEntries,
 } from "@/lib/db/repository";
-import { buildAttendanceSppWorkbookBuffer } from "@/lib/excel-recap";
+import { buildAttendanceSppWorkbookBuffer, isExportRangeAllowed } from "@/lib/excel-recap";
 import { todayWibIso } from "@/lib/security";
 import type { ClassRoom, StudentRecord } from "@/types/ssci";
 
@@ -28,6 +29,18 @@ const QUOTA_LABELS: Record<string, string> = {
 };
 
 export async function GET(req: NextRequest) {
+  try {
+    return await buildExport(req);
+  } catch (error) {
+    return apiErrorResponse(
+      error,
+      "/api/spp/export-excel",
+      "Gagal membuat file Excel rekap. Coba lagi beberapa saat."
+    );
+  }
+}
+
+async function buildExport(req: NextRequest): Promise<NextResponse> {
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -60,6 +73,13 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  if (!isExportRangeAllowed(fromDate, toDate)) {
+    return NextResponse.json(
+      { error: "Rentang ekspor maksimal satu tahun. Perkecil rentang tanggal." },
+      { status: 400 }
+    );
+  }
+
   const ws = await getWorkspacePayload();
   const classes: ClassRoom[] =
     ws && Array.isArray(ws.classes) && ws.classes.length > 0
@@ -72,15 +92,7 @@ export async function GET(req: NextRequest) {
 
   const allStudentIds = allStudents.map((s) => s.id);
 
-  const [summaries, rawRecords, rawLedger] = await Promise.all([
-    getAllStudentsSppSummaries(allStudentIds),
-    listAttendanceRecords({
-      classId: effectiveClassId,
-      fromDate,
-      toDate,
-    }),
-    listSppLedgerEntries({ limit: 500 }),
-  ]);
+  const summaries = await getAllStudentsSppSummaries(allStudentIds);
 
   const filteredStudents = allStudents.filter((stu) => {
     if (effectiveClassId && stu.classId !== effectiveClassId) return false;
@@ -91,6 +103,22 @@ export async function GET(req: NextRequest) {
   });
 
   const selectedStudentIds = new Set(filteredStudents.map((s) => s.id));
+
+  // Filter in the query, never after a row cap: a capped ledger silently shrinks the income total.
+  const [rawRecords, rawLedger] = await Promise.all([
+    listAttendanceRecords({
+      classId: effectiveClassId,
+      fromDate,
+      toDate,
+    }),
+    listSppLedgerEntries({
+      fromDate,
+      toDate,
+      studentIds:
+        effectiveClassId || quota !== "all" ? Array.from(selectedStudentIds) : undefined,
+      limit: null,
+    }),
+  ]);
   const filteredClasses = effectiveClassId
     ? classes.filter((c) => c.id === effectiveClassId)
     : classes;
@@ -100,17 +128,7 @@ export async function GET(req: NextRequest) {
       ? rawRecords.filter((r) => selectedStudentIds.has(r.studentId))
       : rawRecords;
 
-  const filteredLedger = rawLedger.filter((entry) => {
-    if (
-      (effectiveClassId || quota !== "all") &&
-      !selectedStudentIds.has(entry.studentId)
-    ) {
-      return false;
-    }
-    if (fromDate && entry.paymentDate < fromDate) return false;
-    if (toDate && entry.paymentDate > toDate) return false;
-    return true;
-  });
+  const filteredLedger = rawLedger;
 
   const instructorSummaries = computeInstructorSummaries(rawRecords);
   const filterClassName = effectiveClassId

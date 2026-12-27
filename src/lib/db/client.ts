@@ -1,6 +1,7 @@
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/lib/db/schema";
+import { logError } from "@/lib/server/errors";
 
 const globalDb = globalThis as unknown as {
   __ssciPgClient?: postgres.Sql;
@@ -8,6 +9,18 @@ const globalDb = globalThis as unknown as {
   __ssciPgBootstrapped?: boolean;
   __ssciPgBootstrap?: Promise<boolean>;
 };
+
+/**
+ * Thrown when DATABASE_URL is configured but PostgreSQL cannot be reached.
+ * Callers must surface this as an error and never fall back to the local JSON store.
+ */
+export class StoreUnavailableError extends Error {
+  readonly code = "DB_UNAVAILABLE";
+  constructor() {
+    super("Penyimpanan PostgreSQL tidak tersedia.");
+    this.name = "StoreUnavailableError";
+  }
+}
 
 export function isPostgresConfigured(): boolean {
   const url = process.env.DATABASE_URL?.trim();
@@ -181,7 +194,9 @@ async function bootstrapPostgresTables(): Promise<boolean> {
     });
     globalDb.__ssciPgBootstrapped = true;
     return true;
-  } catch {
+  } catch (error) {
+    // Callers surface StoreUnavailableError; the underlying cause is only visible here.
+    logError("DB_BOOTSTRAP_FAILED", error);
     return false;
   }
 }

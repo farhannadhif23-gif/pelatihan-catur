@@ -9,6 +9,7 @@ import { ssciLoginAttempts, ssciUsers, ssciWorkspaceState } from "@/lib/db/schem
 import { INITIAL_CLASSES } from "@/data/curriculum";
 import { getWorkspaceStudents } from "@/lib/db/repository";
 import { makeStudentRecord } from "@/data/student-roster";
+import { logWarn } from "@/lib/server/errors";
 
 export type AuthRole = "student" | "admin";
 
@@ -148,14 +149,14 @@ function saveAccountsToDisk(map: Map<string, StoredAccount>) {
     fs.renameSync(tmpFile, ACCOUNTS_FILE);
     try {
       globalStore.__ssciAccountsMtimeMs = fs.statSync(ACCOUNTS_FILE).mtimeMs;
-    } catch {
-      // ignore stat race
+    } catch (error) {
+      logWarn("ACCOUNTS_STAT_FAILED", error);
     }
   } catch (err) {
     try {
       if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
-    } catch {
-      // ignore cleanup failure
+    } catch (cleanupError) {
+      logWarn("ACCOUNTS_TMP_CLEANUP_FAILED", cleanupError);
     }
     throw err;
   }
@@ -168,7 +169,8 @@ function getAccountMap(): Map<string, StoredAccount> {
   if (fileExists) {
     try {
       diskMtimeMs = fs.statSync(ACCOUNTS_FILE).mtimeMs;
-    } catch {
+    } catch (error) {
+      logWarn("ACCOUNTS_STAT_FAILED", error);
       diskMtimeMs = 0;
     }
   }
@@ -211,8 +213,9 @@ function getAccountMap(): Map<string, StoredAccount> {
       map.set(admin.username, admin);
       try {
         saveAccountsToDisk(map);
-      } catch {
-        // Allow in-memory dev bootstrap if filesystem is read-only during build
+      } catch (error) {
+        // In-memory dev bootstrap is enough when the filesystem is read-only during build
+        logWarn("ACCOUNTS_BOOTSTRAP_SAVE_FAILED", error);
       }
     }
 
@@ -831,7 +834,8 @@ export async function verifySessionToken(
       studentId: liveAcc.studentId,
       sessionVersion: liveAcc.sessionVersion ?? 1,
     };
-  } catch {
+  } catch (error) {
+    logWarn("SESSION_TOKEN_INVALID", error);
     return null;
   }
 }
@@ -859,7 +863,8 @@ export function isSameOriginRequest(req: NextRequest): boolean {
   let originUrl: URL;
   try {
     originUrl = new URL(origin);
-  } catch {
+  } catch (error) {
+    logWarn("ORIGIN_HEADER_INVALID", error);
     return false;
   }
 
@@ -915,7 +920,8 @@ export function verifyReportShareToken(token: string): string | null {
       return null;
     }
     return parsed.sid;
-  } catch {
+  } catch (error) {
+    logWarn("REPORT_TOKEN_INVALID", error);
     return null;
   }
 }

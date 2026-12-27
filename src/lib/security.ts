@@ -16,6 +16,18 @@ export function sanitizeCsvCell(value: string | number | boolean | null | undefi
   return `"${escaped}"`;
 }
 
+/** Random request id that also works on insecure origins (plain-HTTP LAN) lacking crypto.randomUUID. */
+export function randomId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /**
  * Validate and normalize external lesson video URLs to privacy-enhanced embed allowlist.
  * Only YouTube and Vimeo HTTPS URLs are permitted. Returns null for unsafe/invalid URLs.

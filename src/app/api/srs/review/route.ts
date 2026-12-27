@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/errors";
 import { getServerSession, isSameOriginRequest } from "@/lib/auth";
 import { reviewSrsCard } from "@/lib/db/repository";
 
@@ -53,10 +54,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ card });
-  } catch {
-    return NextResponse.json(
-      { error: "Gagal memproses hasil latihan ulang SRS." },
-      { status: 500 }
-    );
+  } catch (error) {
+    return apiErrorResponse(error, "/api/srs/review", "Gagal memproses hasil latihan ulang SRS.");
   }
 }

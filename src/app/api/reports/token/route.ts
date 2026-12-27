@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/errors";
 import { INITIAL_STUDENTS } from "@/data/student-roster";
 import {
   getServerSession,
@@ -54,10 +55,7 @@ export async function POST(req: NextRequest) {
       path: `/report/${token}`,
       expiresInDays: 30,
     });
-  } catch {
-    return NextResponse.json(
-      { error: "Gagal membuat tautan rapor orang tua." },
-      { status: 500 }
-    );
+  } catch (error) {
+    return apiErrorResponse(error, "/api/reports/token", "Gagal membuat tautan rapor orang tua.");
   }
 }

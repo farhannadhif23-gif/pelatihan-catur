@@ -66,6 +66,7 @@ export function SrsReviewView({
 
   const [data, setData] = useState<SrsApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [practiceUpcoming, setPracticeUpcoming] = useState(false);
 
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
@@ -87,16 +88,19 @@ export function SrsReviewView({
 
   const fetchCards = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const res = await fetch(
         `/api/srs/due?studentId=${encodeURIComponent(activeStudent.id)}`,
         { cache: "no-store" }
       );
-      if (res.ok) {
-        const json = (await res.json()) as SrsApiResponse;
-        setData(json);
-        onDueCountChange?.(json.stats.due);
-      }
+      if (!res.ok) throw new Error(`SRS_LOAD_${res.status}`);
+      const json = (await res.json()) as SrsApiResponse;
+      setData(json);
+      onDueCountChange?.(json.stats.due);
+    } catch {
+      // Only a completed load may show the "all clear" state; a failed load must offer a retry.
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -370,6 +374,25 @@ export function SrsReviewView({
       {loading ? (
         <div className="rounded-xl border border-[#e4dfd8] bg-white p-8 text-center text-sm text-[#667085]">
           Memuat Bank Latihan Ulang...
+        </div>
+      ) : loadError ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-[#f3cfd3] bg-white p-8 text-center"
+        >
+          <h2 className="font-display text-lg font-extrabold text-[#161b26]">
+            Bank Latihan Ulang gagal dimuat
+          </h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-[#525b6c]">
+            Periksa koneksi internetmu, lalu coba lagi. Kartu latihanmu tetap tersimpan.
+          </p>
+          <button
+            type="button"
+            onClick={fetchCards}
+            className="mt-5 rounded-md bg-[#c04954] px-4 py-2 text-sm font-semibold text-white hover:bg-[#a73a44]"
+          >
+            Coba lagi
+          </button>
         </div>
       ) : !activeCard ? (
         <section className="rounded-xl border border-[#e4dfd8] bg-white p-8 text-center">

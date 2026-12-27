@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { diffDaysIso } from "@/lib/security";
 
 export interface ExcelRecapClass {
   id: string;
@@ -107,6 +108,25 @@ function safeExcelText(value: string | null | undefined): string {
 export function cellText(value: string | null | undefined, fallback = "-"): string {
   const raw = (value ?? "").trim();
   return raw ? safeExcelText(value) : fallback;
+}
+
+/** Income shown in the report: top-ups only. A negative correction must never inflate it. */
+export function sumRecordedIncome(
+  entries: ReadonlyArray<{ amountIdr?: number | null; deltaSessions?: number | null }>
+): number {
+  return entries.reduce((sum, entry) => {
+    const delta = Number(entry.deltaSessions) || 0;
+    return delta > 0 ? sum + (Number(entry.amountIdr) || 0) : sum;
+  }, 0);
+}
+
+const MAX_EXPORT_DAYS = 365;
+
+/** Exports are capped at one year of history so the workbook stays small enough to build in memory. */
+export function isExportRangeAllowed(fromDate?: string, toDate?: string): boolean {
+  if (!fromDate || !toDate) return true;
+  const days = diffDaysIso(fromDate, toDate);
+  return days >= 0 && days <= MAX_EXPORT_DAYS;
 }
 
 function getQuotaStyle(remaining: number): {
@@ -947,8 +967,8 @@ export async function buildAttendanceSppWorkbookBuffer(
       value:
         ledCount > 0
           ? {
-              formula: `SUM(${ledSheetRef}!E${firstDataRow}:E${lastLedRow})`,
-              result: totalAmountIdr,
+              formula: `SUMIF(${ledSheetRef}!F${firstDataRow}:F${lastLedRow},">0",${ledSheetRef}!E${firstDataRow}:E${lastLedRow})`,
+              result: sumRecordedIncome(input.ledger),
             }
           : 0,
       numFmt: '"Rp "#,##0',

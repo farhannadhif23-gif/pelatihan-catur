@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDaysToIsoDate, sanitizeCsvCell } from "./security";
+import { addDaysToIsoDate, randomId, sanitizeCsvCell } from "./security";
 
 describe("addDaysToIsoDate", () => {
   it("adds days across a year boundary", () => {
@@ -44,5 +44,24 @@ describe("sanitizeCsvCell", () => {
   it("renders empty values as an empty quoted cell", () => {
     expect(sanitizeCsvCell(null)).toBe('""');
     expect(sanitizeCsvCell(undefined)).toBe('""');
+  });
+});
+
+describe("randomId", () => {
+  it("returns distinct ids on repeated calls", () => {
+    expect(randomId()).not.toBe(randomId());
+  });
+
+  it("still works where crypto.randomUUID is unavailable (plain-HTTP origins)", () => {
+    Object.defineProperty(crypto, "randomUUID", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      expect(randomId()).toMatch(/^[a-z0-9-]{16,80}$/i);
+    } finally {
+      delete (crypto as { randomUUID?: unknown }).randomUUID;
+    }
   });
 });

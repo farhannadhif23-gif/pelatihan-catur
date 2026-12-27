@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiErrorResponse } from "@/lib/server/errors";
 import { getServerSession, isSameOriginRequest } from "@/lib/auth";
 import {
   getStorageMode,
@@ -105,10 +106,7 @@ export async function POST(req: NextRequest) {
       storageMode: getStorageMode(),
       syncedAt: new Date().toISOString(),
     });
-  } catch {
-    return NextResponse.json(
-      { error: "Gagal menyimpan sinkronisasi workspace." },
-      { status: 500 }
-    );
+  } catch (error) {
+    return apiErrorResponse(error, "/api/state/sync", "Gagal menyimpan sinkronisasi workspace.");
   }
 }
