@@ -71,6 +71,12 @@ describe("report share token", () => {
     expect(auth.verifyReportShareToken("bukan-token")).toBeNull();
     expect(auth.verifyReportShareToken("")).toBeNull();
   });
+
+  it("embeds a token version so a revoked link can be rejected", () => {
+    const token = auth.signReportShareToken("stu-1", 30, 3);
+    expect(auth.readReportShareToken(token)).toEqual({ studentId: "stu-1", version: 3 });
+    expect(auth.verifyReportShareToken(token)).toBe("stu-1");
+  });
 });
 
 describe("session token", () => {

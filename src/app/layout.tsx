@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import localFont from "next/font/local";
 import "./globals.css";
 
@@ -39,11 +40,14 @@ export const viewport: Viewport = {
   themeColor: "#c04954",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Reading the request opts every HTML route, including the static 404 shell,
+  // into per-request rendering so Next can stamp the middleware CSP nonce.
+  await headers();
   return (
     <html lang="id" className={figtree.variable}>
       <body className="min-h-screen bg-ssci-bg font-sans text-ssci-ink antialiased">

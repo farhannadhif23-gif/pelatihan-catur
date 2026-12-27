@@ -104,6 +104,9 @@ export function hashPassword(password: string, salt?: string): {
   return { salt: actualSalt, hash: derived };
 }
 
+const DUMMY_PASSWORD_SALT = "00".repeat(16);
+const DUMMY_PASSWORD_HASH = crypto.scryptSync("ssci-dummy-password", DUMMY_PASSWORD_SALT, 64).toString("hex");
+
 export function verifyPassword(
   password: string,
   salt: string,
@@ -537,7 +540,11 @@ export async function authenticateUser(
   }
   const normalized = canonicalizeUsername(username);
   const acc = await findLoginAccount(normalized, password);
-  if (!acc) return { error: "invalid" };
+  if (!acc) {
+    // Same scrypt cost as a real check so a missing username is not faster to reject.
+    verifyPassword(password, DUMMY_PASSWORD_SALT, DUMMY_PASSWORD_HASH);
+    return { error: "invalid" };
+  }
   if (!verifyPassword(password, acc.salt, acc.passwordHash)) {
     return { error: "invalid" };
   }
@@ -863,10 +870,11 @@ export async function getServerSession(): Promise<SessionUser | null> {
 }
 
 /** HMAC-signed read-only share token for Parent Weekly Progress Report (/report/[token]) */
-export function signReportShareToken(studentId: string, ttlDays = 30): string {
+export function signReportShareToken(studentId: string, ttlDays = 30, version = 1): string {
   const payload = {
     sid: studentId,
     exp: Math.floor(Date.now() / 1000) + ttlDays * 86400,
+    ver: version,
   };
   const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const sig = crypto
@@ -877,7 +885,9 @@ export function signReportShareToken(studentId: string, ttlDays = 30): string {
   return `${encoded}.${sig}`;
 }
 
-export function verifyReportShareToken(token: string): string | null {
+export function readReportShareToken(
+  token: string
+): { studentId: string; version: number } | null {
   const parts = token.split(".");
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
@@ -892,13 +902,18 @@ export function verifyReportShareToken(token: string): string | null {
   try {
     const parsed = JSON.parse(
       Buffer.from(encoded, "base64url").toString("utf8")
-    ) as { sid?: string; exp?: number };
+    ) as { sid?: string; exp?: number; ver?: number };
     if (!parsed.sid || !parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
       return null;
     }
-    return parsed.sid;
+    const version = Number.isInteger(parsed.ver) && (parsed.ver ?? 0) > 0 ? parsed.ver! : 1;
+    return { studentId: parsed.sid, version };
   } catch (error) {
     logWarn("REPORT_TOKEN_INVALID", error);
     return null;
   }
+}
+
+export function verifyReportShareToken(token: string): string | null {
+  return readReportShareToken(token)?.studentId ?? null;
 }

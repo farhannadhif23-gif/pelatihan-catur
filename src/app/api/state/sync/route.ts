@@ -6,6 +6,7 @@ import {
   mergeStaffWorkspaceUpdate,
   mergeStudentProgressInWorkspace,
 } from "@/lib/db/repository";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import { buildWorkspaceSnapshotForSession } from "@/lib/workspace-snapshot";
 import type { StudentRecord } from "@/types/ssci";
 
@@ -29,6 +30,12 @@ export async function POST(req: NextRequest) {
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!consumeRateLimit(`sync:${session.id}`, 30, 60_000)) {
+    return NextResponse.json(
+      { error: "Terlalu banyak sinkronisasi. Coba lagi dalam satu menit." },
+      { status: 429 }
+    );
   }
 
   try {

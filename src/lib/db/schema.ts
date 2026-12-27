@@ -10,6 +10,8 @@ import {
 } from "drizzle-orm/pg-core";
 import type { GameReviewPly } from "@/types/ssci";
 
+const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
+
 export const ssciUsers = pgTable("ssci_users", {
   id: text("id").primaryKey(),
   username: text("username").notNull().unique(),
@@ -28,15 +30,16 @@ export const ssciUsers = pgTable("ssci_users", {
   ttsEnabled: boolean("tts_enabled").notNull().default(true),
   profileJson: jsonb("profile_json"),
   sessionVersion: integer("session_version").notNull().default(1),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  reportTokenVersion: integer("report_token_version").notNull().default(1),
+  createdAt: timestamptz("created_at").defaultNow().notNull(),
+  updatedAt: timestamptz("updated_at").defaultNow().notNull(),
 });
 
 export const ssciLoginAttempts = pgTable("ssci_login_attempts", {
   key: text("key").primaryKey(),
   username: text("username").notNull(),
   count: integer("count").notNull(),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  expiresAt: timestamptz("expires_at").notNull(),
 }, (table) => [index("ssci_login_attempts_expires_idx").on(table.expiresAt)]);
 
 export const ssciAiUsageDaily = pgTable("ssci_ai_usage_daily", {
@@ -44,13 +47,13 @@ export const ssciAiUsageDaily = pgTable("ssci_ai_usage_daily", {
   userId: text("user_id").notNull(),
   usageDate: text("usage_date").notNull(), // Asia/Jakarta YYYY-MM-DD
   count: integer("count").notNull().default(0),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  updatedAt: timestamptz("updated_at").defaultNow().notNull(),
 });
 
 export const ssciWorkspaceState = pgTable("ssci_workspace_state", {
   key: text("key").primaryKey(),
   payload: jsonb("payload").notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  updatedAt: timestamptz("updated_at").defaultNow().notNull(),
 });
 
 export const ssciGames = pgTable("ssci_games", {
@@ -71,7 +74,7 @@ export const ssciGames = pgTable("ssci_games", {
   brilliantCount: integer("brilliant_count").notNull().default(0),
   bestCount: integer("best_count").notNull().default(0),
   pliesJson: jsonb("plies_json").$type<GameReviewPly[]>().notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: timestamptz("created_at").defaultNow().notNull(),
 }, (table) => [
   index("ssci_games_student_created_idx").on(table.studentId, table.createdAt),
 ]);
@@ -93,9 +96,9 @@ export const ssciSrsCards = pgTable(
     stage: integer("stage").notNull().default(1), // 1 | 2 | 3 | 4
     cleanStreak: integer("clean_streak").notNull().default(0),
     status: text("status").notNull().default("learning"), // learning | mastered
-    nextReviewAt: timestamp("next_review_at").notNull(),
-    lastReviewedAt: timestamp("last_reviewed_at"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    nextReviewAt: timestamptz("next_review_at").notNull(),
+    lastReviewedAt: timestamptz("last_reviewed_at"),
+    createdAt: timestamptz("created_at").defaultNow().notNull(),
   },
   (table) => [
     uniqueIndex("ssci_srs_student_fen_idx").on(table.studentId, table.fen),
@@ -112,7 +115,7 @@ export const ssciVisionSessions = pgTable("ssci_vision_sessions", {
   score: integer("score").notNull().default(0),
   attempts: integer("attempts").notNull().default(0),
   accuracyPct: integer("accuracy_pct").notNull().default(0),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: timestamptz("created_at").defaultNow().notNull(),
 }, (table) => [
   index("ssci_vision_student_created_idx").on(table.studentId, table.createdAt),
 ]);
@@ -124,10 +127,12 @@ export const ssciAiCache = pgTable("ssci_ai_cache", {
   moveUci: text("move_uci").notNull(),
   responseJson: jsonb("response_json").notNull(),
   hitCount: integer("hit_count").notNull().default(0),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  lastUsedAt: timestamp("last_used_at").defaultNow().notNull(),
+  createdAt: timestamptz("created_at").defaultNow().notNull(),
+  lastUsedAt: timestamptz("last_used_at").defaultNow().notNull(),
+  expiresAt: timestamptz("expires_at").notNull(),
 }, (table) => [
   index("ssci_ai_cache_last_used_idx").on(table.lastUsedAt),
+  index("ssci_ai_cache_expires_idx").on(table.expiresAt),
 ]);
 
 export const ssciAttendance = pgTable(
@@ -142,7 +147,9 @@ export const ssciAttendance = pgTable(
     instructorName: text("instructor_name").notNull().default(""),
     note: text("note").notNull().default(""),
     recordedBy: text("recorded_by").notNull().default("Admin SSCI"),
-    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    updatedAt: timestamptz("updated_at").defaultNow().notNull(),
+    voidedAt: timestamptz("voided_at"),
+    voidedBy: text("voided_by"),
   },
   (table) => [
     uniqueIndex("ssci_attendance_cls_date_stu_idx").on(
@@ -162,7 +169,9 @@ export const ssciSppLedger = pgTable("ssci_spp_ledger", {
   paymentDate: text("payment_date").notNull(), // YYYY-MM-DD (Asia/Jakarta)
   note: text("note").notNull().default(""),
   recordedBy: text("recorded_by").notNull().default("Admin SSCI"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: timestamptz("created_at").defaultNow().notNull(),
+  voidedAt: timestamptz("voided_at"),
+  voidedBy: text("voided_by"),
 }, (table) => [
   index("ssci_spp_ledger_student_payment_idx").on(table.studentId, table.paymentDate),
 ]);

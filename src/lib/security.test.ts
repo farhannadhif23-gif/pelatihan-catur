@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { addDaysToIsoDate, randomId, sanitizeCsvCell } from "./security";
+import {
+  addDaysToIsoDate,
+  isCalendarDateOnOrBeforeTodayWib,
+  randomId,
+  sanitizeCsvCell,
+} from "./security";
 
 describe("addDaysToIsoDate", () => {
   it("adds days across a year boundary", () => {
@@ -44,6 +49,20 @@ describe("sanitizeCsvCell", () => {
   it("renders empty values as an empty quoted cell", () => {
     expect(sanitizeCsvCell(null)).toBe('""');
     expect(sanitizeCsvCell(undefined)).toBe('""');
+  });
+});
+
+describe("isCalendarDateOnOrBeforeTodayWib", () => {
+  it("accepts today and yesterday in WIB and rejects tomorrow", () => {
+    const now = new Date("2026-12-27T10:00:00.000Z"); // 17:00 WIB
+    expect(isCalendarDateOnOrBeforeTodayWib("2026-12-27", now)).toBe(true);
+    expect(isCalendarDateOnOrBeforeTodayWib("2026-12-26", now)).toBe(true);
+    expect(isCalendarDateOnOrBeforeTodayWib("2026-12-28", now)).toBe(false);
+  });
+
+  it("rejects a malformed date", () => {
+    expect(isCalendarDateOnOrBeforeTodayWib("27-12-2026")).toBe(false);
+    expect(isCalendarDateOnOrBeforeTodayWib("2026-02-31")).toBe(false);
   });
 });
 

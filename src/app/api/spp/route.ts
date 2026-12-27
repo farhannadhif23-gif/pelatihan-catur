@@ -10,16 +10,12 @@ import {
   getStudentSppSummary,
   getWorkspacePayload,
   listSppLedgerEntries,
+  restoreSppLedgerEntry,
   toPublicSppEntry,
 } from "@/lib/db/repository";
-import { todayWibIso } from "@/lib/security";
+import { resolveSchoolStudents } from "@/lib/school-roster";
+import { isCalendarDateOnOrBeforeTodayWib, todayWibIso } from "@/lib/security";
 import type { StudentRecord } from "@/types/ssci";
-
-function isValidCalendarDate(value: string | null | undefined): value is string {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const dt = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === value;
-}
 
 /** Optional idempotency key from the client; a replayed submit must not double-credit. */
 function readIdempotencyKey(req: NextRequest): string | undefined {
@@ -27,13 +23,16 @@ function readIdempotencyKey(req: NextRequest): string | undefined {
   return key && /^[a-z0-9-]{16,80}$/i.test(key) ? key : undefined;
 }
 
-async function resolveSchoolStudentIds(): Promise<string[]> {
+async function resolveSchoolStudentIds(): Promise<
+  { ok: true; ids: string[] } | { ok: false; error: string }
+> {
   const ws = await getWorkspacePayload();
-  const list =
-    ws && Array.isArray(ws.students) && ws.students.length > 0
-      ? (ws.students as StudentRecord[])
-      : INITIAL_STUDENTS;
-  return list.map((s) => s.id);
+  const roster = resolveSchoolStudents(ws, {
+    production: process.env.NODE_ENV === "production",
+    fallback: INITIAL_STUDENTS,
+  });
+  if (!roster.ok) return roster;
+  return { ok: true, ids: roster.students.map((s: StudentRecord) => s.id) };
 }
 
 export async function GET(req: NextRequest) {
@@ -65,12 +64,17 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const studentIds = await resolveSchoolStudentIds();
+  const roster = await resolveSchoolStudentIds();
+  if (!roster.ok) {
+    return NextResponse.json({ error: roster.error }, { status: 503 });
+  }
+  const studentIds = roster.ids;
   const [summaries, ledger] = await Promise.all([
     getAllStudentsSppSummaries(studentIds),
     listSppLedgerEntries({
       studentId: requestedStudentId || undefined,
       limit: 120,
+      includeVoided: true,
     }),
   ]);
 
@@ -101,7 +105,8 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as {
-      action?: "topup" | "bulk_topup";
+      action?: "topup" | "bulk_topup" | "restore";
+      id?: string;
       studentId?: string;
       studentIds?: string[];
       deltaSessions?: number;
@@ -109,6 +114,23 @@ export async function POST(req: NextRequest) {
       paymentDate?: string;
       note?: string;
     };
+
+    if (body.action === "restore") {
+      const roster = await resolveSchoolStudentIds();
+      if (!roster.ok) {
+        return NextResponse.json({ error: roster.error }, { status: 503 });
+      }
+      const entryId = body.id?.trim() ?? "";
+      if (!entryId) {
+        return NextResponse.json({ error: "ID transaksi SPP wajib diisi." }, { status: 400 });
+      }
+      const restored = await restoreSppLedgerEntry(entryId);
+      if (!restored) {
+        return NextResponse.json({ error: "Transaksi SPP batal tidak ditemukan." }, { status: 404 });
+      }
+      const summaries = await getAllStudentsSppSummaries(roster.ids);
+      return NextResponse.json({ ok: true, summaries });
+    }
 
     const delta = Number(body.deltaSessions);
     if (
@@ -124,9 +146,9 @@ export async function POST(req: NextRequest) {
     }
 
     const paymentDate = body.paymentDate?.trim() || todayWibIso();
-    if (!isValidCalendarDate(paymentDate)) {
+    if (!isCalendarDateOnOrBeforeTodayWib(paymentDate)) {
       return NextResponse.json(
-        { error: "Tanggal pembayaran wajib berformat YYYY-MM-DD." },
+        { error: "Tanggal pembayaran wajib YYYY-MM-DD dan tidak boleh setelah hari ini (WIB)." },
         { status: 400 }
       );
     }
@@ -148,7 +170,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const validIds = new Set(await resolveSchoolStudentIds());
+    const roster = await resolveSchoolStudentIds();
+    if (!roster.ok) {
+      return NextResponse.json({ error: roster.error }, { status: 503 });
+    }
+    const validIds = new Set(roster.ids);
     const note = (body.note ?? "").trim().slice(0, 160);
 
     if (body.action === "bulk_topup") {
@@ -240,7 +266,7 @@ export async function DELETE(req: NextRequest) {
     );
   }
 
-  const deleted = await deleteSppLedgerEntry(entryId);
+  const deleted = await deleteSppLedgerEntry(entryId, session.name);
   if (!deleted) {
     return NextResponse.json(
       { error: "Transaksi SPP tidak ditemukan." },
@@ -248,9 +274,11 @@ export async function DELETE(req: NextRequest) {
     );
   }
 
-  const summaries = await getAllStudentsSppSummaries(
-    await resolveSchoolStudentIds()
-  );
+  const roster = await resolveSchoolStudentIds();
+  if (!roster.ok) {
+    return NextResponse.json({ error: roster.error }, { status: 503 });
+  }
+  const summaries = await getAllStudentsSppSummaries(roster.ids);
 
   return NextResponse.json({
     ok: true,

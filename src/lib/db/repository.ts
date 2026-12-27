@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import {
   ensurePostgresTables,
   getDb,
@@ -15,6 +15,7 @@ import {
   ssciGames,
   ssciSppLedger,
   ssciSrsCards,
+  ssciUsers,
   ssciVisionSessions,
   ssciWorkspaceState,
 } from "@/lib/db/schema";
@@ -61,6 +62,7 @@ interface LocalAiCacheEntry {
   hitCount: number;
   createdAt: string;
   lastUsedAt: string;
+  expiresAt: string;
 }
 
 interface LocalDbStore {
@@ -72,6 +74,7 @@ interface LocalDbStore {
   aiUsageDaily: Record<string, number>;
   attendanceRecords: AttendanceRecord[];
   sppLedger: SppLedgerEntry[];
+  reportTokenVersions: Record<string, number>;
 }
 
 const EMPTY_LOCAL_STORE: LocalDbStore = {
@@ -83,7 +86,14 @@ const EMPTY_LOCAL_STORE: LocalDbStore = {
   aiUsageDaily: {},
   attendanceRecords: [],
   sppLedger: [],
+  reportTokenVersions: {},
 };
+
+export const AI_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const AI_CACHE_MAX_ROWS = 500;
+export const MAX_GAMES_PER_STUDENT = 150;
+export const MAX_VISION_SESSIONS_PER_STUDENT = 300;
+export const MAX_GAMES_PER_STUDENT_PER_DAY = 20;
 
 const globalStore = globalThis as unknown as {
   __ssciLocalV3Db?: LocalDbStore;
@@ -112,6 +122,10 @@ function readLocalStore(): LocalDbStore {
             ? parsed.attendanceRecords
             : [],
           sppLedger: Array.isArray(parsed.sppLedger) ? parsed.sppLedger : [],
+          reportTokenVersions:
+            parsed.reportTokenVersions && typeof parsed.reportTokenVersions === "object"
+              ? parsed.reportTokenVersions
+              : {},
         };
       } else {
         globalStore.__ssciLocalV3Db = structuredClone(EMPTY_LOCAL_STORE);
@@ -245,7 +259,27 @@ export async function getWorkspacePayload(): Promise<Record<string, unknown> | n
 }
 
 export function getWorkspaceStudents(payload: Record<string, unknown> | null): StudentRecord[] {
-  return Array.isArray(payload?.students) ? payload.students as StudentRecord[] : INITIAL_STUDENTS;
+  if (Array.isArray(payload?.students) && payload.students.length > 0) {
+    return payload.students as StudentRecord[];
+  }
+  if (process.env.NODE_ENV === "production") return [];
+  return INITIAL_STUDENTS;
+}
+
+function isVoided(row: { voidedAt?: string | null }): boolean {
+  return Boolean(row.voidedAt);
+}
+
+function pruneNewestPerStudent<T extends { studentId: string }>(rows: T[], cap: number): T[] {
+  const counts = new Map<string, number>();
+  const kept: T[] = [];
+  for (const row of rows) {
+    const used = counts.get(row.studentId) ?? 0;
+    if (used >= cap) continue;
+    counts.set(row.studentId, used + 1);
+    kept.push(row);
+  }
+  return kept;
 }
 
 async function updateWorkspacePayload(
@@ -945,6 +979,8 @@ export async function saveAnalyzedGame(
       const [saved] = await db.select().from(ssciGames).where(eq(ssciGames.id, id)).limit(1);
       if (!saved) throw new Error("Saved game unavailable");
       game = mapDbGame(saved);
+    } else {
+      await prunePostgresGamesForStudent(game.studentId);
     }
   } else {
     const store = readLocalStore();
@@ -954,7 +990,7 @@ export async function saveAnalyzedGame(
       game = saved;
     } else {
       const previous = store.games;
-      store.games = [game, ...previous].slice(0, 150);
+      store.games = pruneNewestPerStudent([game, ...previous], MAX_GAMES_PER_STUDENT);
       try {
         persistLocalStore(true);
       } catch (error) {
@@ -1239,16 +1275,60 @@ export async function saveVisionSession(
       accuracyPct: rec.accuracyPct,
       createdAt: now,
     });
+    await prunePostgresVisionForStudent(rec.studentId);
     return rec;
   }
 
   const store = readLocalStore();
   store.visionSessions.unshift(rec);
-  if (store.visionSessions.length > 300) {
-    store.visionSessions = store.visionSessions.slice(0, 300);
-  }
+  store.visionSessions = pruneNewestPerStudent(
+    store.visionSessions,
+    MAX_VISION_SESSIONS_PER_STUDENT
+  );
   persistLocalStore();
   return rec;
+}
+
+async function prunePostgresGamesForStudent(studentId: string): Promise<void> {
+  const db = getDb()!;
+  const keep = await db
+    .select({ id: ssciGames.id })
+    .from(ssciGames)
+    .where(eq(ssciGames.studentId, studentId))
+    .orderBy(desc(ssciGames.createdAt))
+    .limit(MAX_GAMES_PER_STUDENT);
+  const keepIds = keep.map((row) => row.id);
+  if (keepIds.length < MAX_GAMES_PER_STUDENT) return;
+  const extras = await db
+    .select({ id: ssciGames.id })
+    .from(ssciGames)
+    .where(eq(ssciGames.studentId, studentId))
+    .orderBy(desc(ssciGames.createdAt));
+  const drop = extras.slice(MAX_GAMES_PER_STUDENT).map((row) => row.id);
+  if (drop.length > 0) {
+    await db.delete(ssciGames).where(inArray(ssciGames.id, drop));
+  }
+}
+
+async function prunePostgresVisionForStudent(studentId: string): Promise<void> {
+  const db = getDb()!;
+  const extras = await db
+    .select({ id: ssciVisionSessions.id })
+    .from(ssciVisionSessions)
+    .where(eq(ssciVisionSessions.studentId, studentId))
+    .orderBy(desc(ssciVisionSessions.createdAt));
+  const drop = extras.slice(MAX_VISION_SESSIONS_PER_STUDENT).map((row) => row.id);
+  if (drop.length > 0) {
+    await db.delete(ssciVisionSessions).where(inArray(ssciVisionSessions.id, drop));
+  }
+}
+
+export async function countStudentGamesOnWibDate(
+  studentId: string,
+  dateWib: string = todayWibIso()
+): Promise<number> {
+  const games = await listGames(studentId);
+  return games.filter((game) => todayWibIso(new Date(game.createdAt)) === dateWib).length;
 }
 
 function mapVisionRow(r: {
@@ -1462,6 +1542,53 @@ export function makeAiCacheKey(
   return crypto.createHash("sha256").update(normalized).digest("hex");
 }
 
+function cacheExpiry(from: Date): Date {
+  return new Date(from.getTime() + AI_CACHE_TTL_MS);
+}
+
+async function sweepAiCache(): Promise<void> {
+  const now = new Date();
+  if (await shouldUsePostgres()) {
+    const db = getDb()!;
+    await db.delete(ssciAiCache).where(lt(ssciAiCache.expiresAt, now));
+    const [{ value: total }] = await db
+      .select({ value: sql<number>`count(*)` })
+      .from(ssciAiCache);
+    const extra = Number(total) - AI_CACHE_MAX_ROWS;
+    if (extra > 0) {
+      const oldest = await db
+        .select({ cacheKey: ssciAiCache.cacheKey })
+        .from(ssciAiCache)
+        .orderBy(ssciAiCache.lastUsedAt)
+        .limit(extra);
+      if (oldest.length > 0) {
+        await db.delete(ssciAiCache).where(
+          inArray(
+            ssciAiCache.cacheKey,
+            oldest.map((row) => row.cacheKey)
+          )
+        );
+      }
+    }
+    return;
+  }
+
+  const store = readLocalStore();
+  for (const [key, entry] of Object.entries(store.aiCache)) {
+    if (!entry.expiresAt || Date.parse(entry.expiresAt) <= now.getTime()) {
+      delete store.aiCache[key];
+    }
+  }
+  const keys = Object.values(store.aiCache).sort((a, b) =>
+    a.lastUsedAt.localeCompare(b.lastUsedAt)
+  );
+  while (keys.length > AI_CACHE_MAX_ROWS) {
+    const oldest = keys.shift();
+    if (!oldest) break;
+    delete store.aiCache[oldest.cacheKey];
+  }
+}
+
 export async function getAiCache(
   cacheKey: string
 ): Promise<CachedAiResponse | null> {
@@ -1473,6 +1600,10 @@ export async function getAiCache(
       .where(eq(ssciAiCache.cacheKey, cacheKey))
       .limit(1);
     if (!rows[0]) return null;
+    if (rows[0].expiresAt.getTime() <= Date.now()) {
+      await db.delete(ssciAiCache).where(eq(ssciAiCache.cacheKey, cacheKey));
+      return null;
+    }
     await db
       .update(ssciAiCache)
       .set({
@@ -1486,6 +1617,11 @@ export async function getAiCache(
   const store = readLocalStore();
   const entry = store.aiCache[cacheKey];
   if (!entry) return null;
+  if (!entry.expiresAt || Date.parse(entry.expiresAt) <= Date.now()) {
+    delete store.aiCache[cacheKey];
+    persistLocalStore();
+    return null;
+  }
   entry.hitCount += 1;
   entry.lastUsedAt = new Date().toISOString();
   persistLocalStore();
@@ -1513,14 +1649,17 @@ export async function setAiCache(
         hitCount: 0,
         createdAt: now,
         lastUsedAt: now,
+        expiresAt: cacheExpiry(now),
       })
       .onConflictDoUpdate({
         target: ssciAiCache.cacheKey,
         set: {
           responseJson: response,
           lastUsedAt: now,
+          expiresAt: cacheExpiry(now),
         },
       });
+    await sweepAiCache();
     return;
   }
 
@@ -1534,7 +1673,9 @@ export async function setAiCache(
     hitCount: store.aiCache[cacheKey]?.hitCount ?? 0,
     createdAt: store.aiCache[cacheKey]?.createdAt ?? now.toISOString(),
     lastUsedAt: now.toISOString(),
+    expiresAt: cacheExpiry(now).toISOString(),
   };
+  await sweepAiCache();
   persistLocalStore();
 }
 
@@ -1542,15 +1683,21 @@ export async function getAiCacheStats(): Promise<AiCacheStats> {
   const storageMode = getStorageMode();
   if (await shouldUsePostgres()) {
     const db = getDb()!;
+    const [agg] = await db
+      .select({
+        totalEntries: sql<number>`count(*)`,
+        totalHits: sql<number>`coalesce(sum(${ssciAiCache.hitCount}), 0)`,
+      })
+      .from(ssciAiCache);
     const rows = await db
       .select()
       .from(ssciAiCache)
       .orderBy(desc(ssciAiCache.lastUsedAt))
-      .limit(50);
-    const totalHits = rows.reduce((acc, r) => acc + r.hitCount, 0);
+      .limit(12);
+    const totalHits = Number(agg?.totalHits ?? 0);
     return {
       storageMode,
-      totalEntries: rows.length,
+      totalEntries: Number(agg?.totalEntries ?? 0),
       totalHits,
       estimatedSavedCalls: totalHits,
       recentEntries: rows.slice(0, 12).map((r) => ({
@@ -1615,6 +1762,36 @@ export function toPublicAttendanceRecord(
   };
 }
 
+function mapAttendanceRow(r: {
+  id: string;
+  classId: string;
+  studentId: string;
+  sessionDate: string;
+  status: string;
+  sppDeducted: number;
+  instructorName: string | null;
+  note: string | null;
+  recordedBy: string | null;
+  updatedAt: Date;
+  voidedAt: Date | null;
+  voidedBy: string | null;
+}): AttendanceRecord {
+  return {
+    id: r.id,
+    classId: r.classId,
+    studentId: r.studentId,
+    sessionDate: r.sessionDate,
+    status: r.status as AttendanceStatus,
+    sppDeducted: r.sppDeducted === 1 ? 1 : 0,
+    instructorName: r.instructorName ?? "",
+    note: r.note ?? "",
+    recordedBy: r.recordedBy ?? "Admin SSCI",
+    updatedAt: r.updatedAt.toISOString(),
+    voidedAt: r.voidedAt ? r.voidedAt.toISOString() : null,
+    voidedBy: r.voidedBy ?? null,
+  };
+}
+
 /** Strip internal recordedBy before exposing ledger entries to students/parents */
 export function toPublicSppEntry(
   entry: SppLedgerEntry
@@ -1636,10 +1813,10 @@ export function computeSppSummaryFromData(
   ledgerRows: SppLedgerEntry[]
 ): StudentSppSummary {
   const stuAtt = attendanceRows
-    .filter((r) => r.studentId === studentId)
+    .filter((r) => r.studentId === studentId && !isVoided(r))
     .sort((a, b) => b.sessionDate.localeCompare(a.sessionDate));
   const stuLed = ledgerRows
-    .filter((l) => l.studentId === studentId)
+    .filter((l) => l.studentId === studentId && !isVoided(l))
     .sort((a, b) => b.paymentDate.localeCompare(a.paymentDate));
 
   let totalPurchasedSessions = 0;
@@ -1701,7 +1878,9 @@ export function computeInstructorSummaries(
   >();
 
   for (const row of attendanceRows) {
-    const instructor = row.instructorName?.trim() || "Belum dicatat";
+    if (isVoided(row)) continue;
+    const instructor = row.instructorName?.trim();
+    if (!instructor) continue;
     const key = `${row.classId}::${row.sessionDate}::${instructor.toLowerCase()}`;
     const existing = sessionMap.get(key);
     const isHoliday = row.status === "holiday";
@@ -1771,7 +1950,7 @@ export async function upsertClassAttendanceBatch(input: {
 }): Promise<AttendanceRecord[]> {
   const now = new Date();
   const nowIso = now.toISOString();
-  const instructor = input.instructorName.trim() || "Admin SSCI";
+  const instructor = input.instructorName.trim();
   const upserted: AttendanceRecord[] = input.entries.map((entry) => {
     const sppDeducted: 0 | 1 =
       entry.status === "present" || entry.status === "absent" ? 1 : 0;
@@ -1786,43 +1965,76 @@ export async function upsertClassAttendanceBatch(input: {
       note: (entry.note ?? "").trim().slice(0, 160),
       recordedBy: input.recordedBy,
       updatedAt: nowIso,
+      voidedAt: null,
+      voidedBy: null,
     };
   });
+  const keptIds = new Set(upserted.map((rec) => rec.studentId));
 
   if (await shouldUsePostgres()) {
     const db = getDb()!;
-    // One statement keeps the whole session atomic: no half-saved batch when a row fails midway.
-    await db
-      .insert(ssciAttendance)
-      .values(
-        upserted.map((rec) => ({
-          id: rec.id,
-          classId: rec.classId,
-          studentId: rec.studentId,
-          sessionDate: rec.sessionDate,
-          status: rec.status,
-          sppDeducted: rec.sppDeducted,
-          instructorName: rec.instructorName,
-          note: rec.note,
-          recordedBy: rec.recordedBy,
-          updatedAt: now,
-        }))
-      )
-      .onConflictDoUpdate({
-        target: [
-          ssciAttendance.classId,
-          ssciAttendance.sessionDate,
-          ssciAttendance.studentId,
-        ],
-        set: {
-          status: sql`excluded.status`,
-          sppDeducted: sql`excluded.spp_deducted`,
-          instructorName: sql`excluded.instructor_name`,
-          note: sql`excluded.note`,
-          recordedBy: sql`excluded.recorded_by`,
-          updatedAt: sql`excluded.updated_at`,
-        },
-      });
+    await db.transaction(async (tx) => {
+      await tx
+        .insert(ssciAttendance)
+        .values(
+          upserted.map((rec) => ({
+            id: rec.id,
+            classId: rec.classId,
+            studentId: rec.studentId,
+            sessionDate: rec.sessionDate,
+            status: rec.status,
+            sppDeducted: rec.sppDeducted,
+            instructorName: rec.instructorName,
+            note: rec.note,
+            recordedBy: rec.recordedBy,
+            updatedAt: now,
+            voidedAt: null,
+            voidedBy: null,
+          }))
+        )
+        .onConflictDoUpdate({
+          target: [
+            ssciAttendance.classId,
+            ssciAttendance.sessionDate,
+            ssciAttendance.studentId,
+          ],
+          set: {
+            status: sql`excluded.status`,
+            sppDeducted: sql`excluded.spp_deducted`,
+            instructorName: sql`excluded.instructor_name`,
+            note: sql`excluded.note`,
+            recordedBy: sql`excluded.recorded_by`,
+            updatedAt: sql`excluded.updated_at`,
+            voidedAt: null,
+            voidedBy: null,
+          },
+        });
+      const existing = await tx
+        .select({ studentId: ssciAttendance.studentId })
+        .from(ssciAttendance)
+        .where(
+          and(
+            eq(ssciAttendance.classId, input.classId),
+            eq(ssciAttendance.sessionDate, input.sessionDate),
+            isNull(ssciAttendance.voidedAt)
+          )
+        );
+      const missing = existing
+        .map((row) => row.studentId)
+        .filter((studentId) => !keptIds.has(studentId));
+      if (missing.length > 0) {
+        await tx
+          .update(ssciAttendance)
+          .set({ voidedAt: now, voidedBy: input.recordedBy, updatedAt: now })
+          .where(
+            and(
+              eq(ssciAttendance.classId, input.classId),
+              eq(ssciAttendance.sessionDate, input.sessionDate),
+              inArray(ssciAttendance.studentId, missing)
+            )
+          );
+      }
+    });
     return upserted;
   }
 
@@ -1830,6 +2042,21 @@ export async function upsertClassAttendanceBatch(input: {
     const byId = new Map(store.attendanceRecords.map((r) => [r.id, r]));
     for (const rec of upserted) {
       byId.set(rec.id, rec);
+    }
+    for (const rec of byId.values()) {
+      if (
+        rec.classId === input.classId &&
+        rec.sessionDate === input.sessionDate &&
+        !keptIds.has(rec.studentId) &&
+        !isVoided(rec)
+      ) {
+        byId.set(rec.id, {
+          ...rec,
+          voidedAt: nowIso,
+          voidedBy: input.recordedBy,
+          updatedAt: nowIso,
+        });
+      }
     }
     store.attendanceRecords = Array.from(byId.values()).sort(
       (a, b) =>
@@ -1843,12 +2070,50 @@ export async function upsertClassAttendanceBatch(input: {
 
 export async function deleteClassSessionAttendance(
   classId: string,
-  sessionDate: string
+  sessionDate: string,
+  voidedBy = "Admin SSCI"
 ): Promise<number> {
+  const now = new Date();
   if (await shouldUsePostgres()) {
     const db = getDb()!;
-    const deleted = await db
-      .delete(ssciAttendance)
+    const updated = await db
+      .update(ssciAttendance)
+      .set({ voidedAt: now, voidedBy, updatedAt: now })
+      .where(
+        and(
+          eq(ssciAttendance.classId, classId),
+          eq(ssciAttendance.sessionDate, sessionDate),
+          isNull(ssciAttendance.voidedAt)
+        )
+      )
+      .returning();
+    return updated.length;
+  }
+
+  return mutateLocalStore((store) => {
+    let count = 0;
+    const voidedAt = now.toISOString();
+    store.attendanceRecords = store.attendanceRecords.map((row) => {
+      if (row.classId !== classId || row.sessionDate !== sessionDate || isVoided(row)) {
+        return row;
+      }
+      count += 1;
+      return { ...row, voidedAt, voidedBy, updatedAt: voidedAt };
+    });
+    return count;
+  });
+}
+
+export async function restoreClassSessionAttendance(
+  classId: string,
+  sessionDate: string
+): Promise<number> {
+  const now = new Date();
+  if (await shouldUsePostgres()) {
+    const db = getDb()!;
+    const updated = await db
+      .update(ssciAttendance)
+      .set({ voidedAt: null, voidedBy: null, updatedAt: now })
       .where(
         and(
           eq(ssciAttendance.classId, classId),
@@ -1856,15 +2121,19 @@ export async function deleteClassSessionAttendance(
         )
       )
       .returning();
-    return deleted.length;
+    return updated.length;
   }
 
   return mutateLocalStore((store) => {
-    const before = store.attendanceRecords.length;
-    store.attendanceRecords = store.attendanceRecords.filter(
-      (r) => !(r.classId === classId && r.sessionDate === sessionDate)
-    );
-    return before - store.attendanceRecords.length;
+    let count = 0;
+    store.attendanceRecords = store.attendanceRecords.map((row) => {
+      if (row.classId !== classId || row.sessionDate !== sessionDate || !isVoided(row)) {
+        return row;
+      }
+      count += 1;
+      return { ...row, voidedAt: null, voidedBy: null, updatedAt: now.toISOString() };
+    });
+    return count;
   });
 }
 
@@ -1892,6 +2161,7 @@ export async function listAttendanceRecords(filters?: {
   fromDate?: string;
   toDate?: string;
   limit?: number | null;
+  includeVoided?: boolean;
 }): Promise<AttendanceRecord[]> {
   const range = resolveAttendanceRange(filters);
   const limit = filters?.limit === null ? undefined : (filters?.limit ?? ATTENDANCE_ADMIN_LIMIT);
@@ -1903,6 +2173,7 @@ export async function listAttendanceRecords(filters?: {
     if (range.date) conds.push(eq(ssciAttendance.sessionDate, range.date));
     if (range.fromDate) conds.push(gte(ssciAttendance.sessionDate, range.fromDate));
     if (range.toDate) conds.push(lte(ssciAttendance.sessionDate, range.toDate));
+    if (!filters?.includeVoided) conds.push(isNull(ssciAttendance.voidedAt));
 
     const query = db
       .select()
@@ -1911,22 +2182,12 @@ export async function listAttendanceRecords(filters?: {
       .orderBy(desc(ssciAttendance.sessionDate));
     const rows = limit === undefined ? await query : await query.limit(limit);
 
-    return rows.map((r) => ({
-      id: r.id,
-      classId: r.classId,
-      studentId: r.studentId,
-      sessionDate: r.sessionDate,
-      status: r.status as AttendanceStatus,
-      sppDeducted: r.sppDeducted === 1 ? 1 : 0,
-      instructorName: r.instructorName ?? "",
-      note: r.note ?? "",
-      recordedBy: r.recordedBy ?? "Admin SSCI",
-      updatedAt: r.updatedAt.toISOString(),
-    }));
+    return rows.map(mapAttendanceRow);
   }
 
   const rows = readLocalStore()
     .attendanceRecords.filter((r) => {
+      if (!filters?.includeVoided && isVoided(r)) return false;
       if (filters?.classId && r.classId !== filters.classId) return false;
       if (filters?.studentId && r.studentId !== filters.studentId) return false;
       if (range.date && r.sessionDate !== range.date) return false;
@@ -1993,6 +2254,8 @@ function mapDbSppLedgerEntry(row: typeof ssciSppLedger.$inferSelect): SppLedgerE
     note: row.note ?? "",
     recordedBy: row.recordedBy ?? "Admin SSCI",
     createdAt: row.createdAt.toISOString(),
+    voidedAt: row.voidedAt ? row.voidedAt.toISOString() : null,
+    voidedBy: row.voidedBy ?? null,
   };
 }
 
@@ -2066,20 +2329,53 @@ export async function addSppLedgerEntriesBatch(
   );
 }
 
-export async function deleteSppLedgerEntry(entryId: string): Promise<boolean> {
+export async function deleteSppLedgerEntry(
+  entryId: string,
+  voidedBy = "Admin SSCI"
+): Promise<boolean> {
+  const now = new Date();
   if (await shouldUsePostgres()) {
     const db = getDb()!;
-    const deleted = await db
-      .delete(ssciSppLedger)
-      .where(eq(ssciSppLedger.id, entryId))
+    const updated = await db
+      .update(ssciSppLedger)
+      .set({ voidedAt: now, voidedBy })
+      .where(and(eq(ssciSppLedger.id, entryId), isNull(ssciSppLedger.voidedAt)))
       .returning();
-    return deleted.length > 0;
+    return updated.length > 0;
   }
 
   return mutateLocalStore((store) => {
-    const before = store.sppLedger.length;
-    store.sppLedger = store.sppLedger.filter((e) => e.id !== entryId);
-    return store.sppLedger.length < before;
+    const idx = store.sppLedger.findIndex((e) => e.id === entryId && !isVoided(e));
+    if (idx < 0) return false;
+    store.sppLedger[idx] = {
+      ...store.sppLedger[idx],
+      voidedAt: now.toISOString(),
+      voidedBy,
+    };
+    return true;
+  });
+}
+
+export async function restoreSppLedgerEntry(entryId: string): Promise<boolean> {
+  if (await shouldUsePostgres()) {
+    const db = getDb()!;
+    const updated = await db
+      .update(ssciSppLedger)
+      .set({ voidedAt: null, voidedBy: null })
+      .where(eq(ssciSppLedger.id, entryId))
+      .returning();
+    return updated.length > 0;
+  }
+
+  return mutateLocalStore((store) => {
+    const idx = store.sppLedger.findIndex((e) => e.id === entryId && isVoided(e));
+    if (idx < 0) return false;
+    store.sppLedger[idx] = {
+      ...store.sppLedger[idx],
+      voidedAt: null,
+      voidedBy: null,
+    };
+    return true;
   });
 }
 
@@ -2089,6 +2385,7 @@ export async function listSppLedgerEntries(filters?: {
   fromDate?: string;
   toDate?: string;
   limit?: number | null;
+  includeVoided?: boolean;
 }): Promise<SppLedgerEntry[]> {
   const limit = filters?.limit === undefined ? 100 : filters.limit;
   if (await shouldUsePostgres()) {
@@ -2100,6 +2397,7 @@ export async function listSppLedgerEntries(filters?: {
     }
     if (filters?.fromDate) conds.push(gte(ssciSppLedger.paymentDate, filters.fromDate));
     if (filters?.toDate) conds.push(lte(ssciSppLedger.paymentDate, filters.toDate));
+    if (!filters?.includeVoided) conds.push(isNull(ssciSppLedger.voidedAt));
     const baseQuery =
       conds.length > 0
         ? db
@@ -2119,6 +2417,7 @@ export async function listSppLedgerEntries(filters?: {
 
   const sorted = readLocalStore()
     .sppLedger.filter((e) => {
+      if (!filters?.includeVoided && isVoided(e)) return false;
       if (filters?.studentId && e.studentId !== filters.studentId) return false;
       if (filters?.studentIds && !filters.studentIds.includes(e.studentId)) return false;
       if (filters?.fromDate && e.paymentDate < filters.fromDate) return false;
@@ -2157,34 +2456,21 @@ export async function getAllStudentsSppSummaries(
         db
           .select()
           .from(ssciAttendance)
-          .where(inArray(ssciAttendance.studentId, studentIds)),
+          .where(
+            and(
+              inArray(ssciAttendance.studentId, studentIds),
+              isNull(ssciAttendance.voidedAt)
+            )
+          ),
         db
           .select()
           .from(ssciSppLedger)
-          .where(inArray(ssciSppLedger.studentId, studentIds)),
+          .where(
+            and(inArray(ssciSppLedger.studentId, studentIds), isNull(ssciSppLedger.voidedAt))
+          ),
       ]);
-      attRows = aRows.map((r) => ({
-        id: r.id,
-        classId: r.classId,
-        studentId: r.studentId,
-        sessionDate: r.sessionDate,
-        status: r.status as AttendanceStatus,
-        sppDeducted: r.sppDeducted === 1 ? 1 : 0,
-        instructorName: r.instructorName ?? "",
-        note: r.note ?? "",
-        recordedBy: r.recordedBy ?? "Admin SSCI",
-        updatedAt: r.updatedAt.toISOString(),
-      }));
-      ledRows = lRows.map((r) => ({
-        id: r.id,
-        studentId: r.studentId,
-        deltaSessions: r.deltaSessions,
-        amountIdr: r.amountIdr,
-        paymentDate: r.paymentDate,
-        note: r.note ?? "",
-        recordedBy: r.recordedBy ?? "Admin SSCI",
-        createdAt: r.createdAt.toISOString(),
-      }));
+      attRows = aRows.map(mapAttendanceRow);
+      ledRows = lRows.map(mapDbSppLedgerEntry);
     }
   } else {
     const store = readLocalStore();
@@ -2197,4 +2483,37 @@ export async function getAllStudentsSppSummaries(
     out[sid] = computeSppSummaryFromData(sid, attRows, ledRows);
   }
   return out;
+}
+
+export async function getReportTokenVersion(studentId: string): Promise<number> {
+  if (await shouldUsePostgres()) {
+    const db = getDb()!;
+    const [row] = await db
+      .select({ version: ssciUsers.reportTokenVersion })
+      .from(ssciUsers)
+      .where(eq(ssciUsers.studentId, studentId))
+      .limit(1);
+    return row?.version ?? 1;
+  }
+  return readLocalStore().reportTokenVersions[studentId] ?? 1;
+}
+
+export async function bumpReportTokenVersion(studentId: string): Promise<number> {
+  if (await shouldUsePostgres()) {
+    const db = getDb()!;
+    const [row] = await db
+      .update(ssciUsers)
+      .set({
+        reportTokenVersion: sql`${ssciUsers.reportTokenVersion} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(eq(ssciUsers.studentId, studentId))
+      .returning({ version: ssciUsers.reportTokenVersion });
+    return row?.version ?? 1;
+  }
+  return mutateLocalStore((store) => {
+    const next = (store.reportTokenVersions[studentId] ?? 1) + 1;
+    store.reportTokenVersions[studentId] = next;
+    return next;
+  });
 }

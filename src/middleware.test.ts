@@ -65,6 +65,13 @@ describe("middleware on the landing page", () => {
     expect(other?.headers.get("location")).toBeNull();
   });
 
+  it("sets a nonce CSP on HTML responses without unsafe-inline scripts", async () => {
+    const res = await middleware(new NextRequest("http://localhost:3000/learn"));
+    const csp = res?.headers.get("content-security-policy") ?? "";
+    expect(csp).toMatch(/script-src 'self' 'nonce-[^']+'/);
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+  });
+
   it("does not redirect when no shared secret is configured", async () => {
     delete process.env.SESSION_SECRET;
     const token = await createSessionToken(user("admin"), nowSec() + 60, SECRET);

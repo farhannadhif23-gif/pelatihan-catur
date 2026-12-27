@@ -293,3 +293,230 @@ describe("repository in local mode when the store cannot be written", () => {
     expect((await repo.listSppLedgerEntries()).some((row) => row.id === entry.id)).toBe(true);
   });
 });
+
+const ply = {
+  ply: 1,
+  moveNumber: 1,
+  color: "w" as const,
+  fenBefore: "start",
+  fenAfter: "after",
+  movePlayedUci: "e2e4",
+  movePlayedSan: "e4",
+  bestMoveUci: "e2e4",
+  bestMoveSan: "e4",
+  evalBeforeCp: 0,
+  evalAfterCp: 0,
+  cpl: 0,
+  classification: "best" as const,
+  retrySolved: false,
+};
+
+function gameInput(studentId: string, opponentName: string) {
+  return {
+    studentId,
+    source: "bot" as const,
+    opponentName,
+    playerColor: "white" as const,
+    result: "win" as const,
+    pgn: "1. e4 e5",
+    accuracyWhite: 80,
+    accuracyBlack: 80,
+    playerAccuracy: 80,
+    blunderCount: 0,
+    mistakeCount: 0,
+    inaccuracyCount: 0,
+    brilliantCount: 0,
+    bestCount: 1,
+    plies: [ply],
+  };
+}
+
+describe("SPP and attendance soft delete in local mode", () => {
+  beforeEach(() => {
+    delete process.env.DATABASE_URL;
+  });
+
+  it("voids a payment, keeps the row, and drops it from the balance", async () => {
+    const repo = await loadRepository({});
+    const entry = await repo.addSppLedgerEntry(sppInput);
+    expect(await repo.deleteSppLedgerEntry(entry.id, "Admin SSCI")).toBe(true);
+
+    const active = await repo.listSppLedgerEntries({ studentId: sppInput.studentId, limit: null });
+    expect(active).toHaveLength(0);
+
+    const all = await repo.listSppLedgerEntries({
+      studentId: sppInput.studentId,
+      limit: null,
+      includeVoided: true,
+    });
+    expect(all).toHaveLength(1);
+    expect(all[0]?.voidedAt).toBeTruthy();
+    expect(all[0]?.voidedBy).toBe("Admin SSCI");
+
+    const summary = await repo.getStudentSppSummary(sppInput.studentId);
+    expect(summary.totalPurchasedSessions).toBe(0);
+  });
+
+  it("restores a voided payment so the balance returns", async () => {
+    const repo = await loadRepository({});
+    const entry = await repo.addSppLedgerEntry(sppInput);
+    await repo.deleteSppLedgerEntry(entry.id, "Admin SSCI");
+    expect(await repo.restoreSppLedgerEntry(entry.id)).toBe(true);
+    expect(await repo.listSppLedgerEntries({ studentId: sppInput.studentId })).toHaveLength(1);
+    expect((await repo.getStudentSppSummary(sppInput.studentId)).totalPurchasedSessions).toBe(4);
+  });
+
+  it("voids an attendance session and ignores it in the SPP balance", async () => {
+    const repo = await loadRepository({});
+    await repo.addSppLedgerEntry(sppInput);
+    await repo.upsertClassAttendanceBatch(attendanceInput);
+    expect(await repo.deleteClassSessionAttendance("cls-a", "2026-12-27", "Admin SSCI")).toBe(1);
+
+    expect(await repo.listAttendanceRecords({ classId: "cls-a", date: "2026-12-27" })).toHaveLength(0);
+    const voided = await repo.listAttendanceRecords({
+      classId: "cls-a",
+      date: "2026-12-27",
+      includeVoided: true,
+    });
+    expect(voided[0]?.voidedAt).toBeTruthy();
+    expect(voided[0]?.voidedBy).toBe("Admin SSCI");
+    expect((await repo.getStudentSppSummary(sppInput.studentId)).usedPresentSessions).toBe(0);
+  });
+
+  it("clears voided_at when the same attendance row is saved again", async () => {
+    const repo = await loadRepository({});
+    await repo.upsertClassAttendanceBatch(attendanceInput);
+    await repo.deleteClassSessionAttendance("cls-a", "2026-12-27", "Admin SSCI");
+    await repo.upsertClassAttendanceBatch(attendanceInput);
+    const rows = await repo.listAttendanceRecords({ classId: "cls-a", date: "2026-12-27" });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.voidedAt ?? null).toBeNull();
+  });
+});
+
+describe("attendance session integrity in local mode", () => {
+  beforeEach(() => {
+    delete process.env.DATABASE_URL;
+  });
+
+  it("replaces the whole session so a student left out of the save is no longer active", async () => {
+    const repo = await loadRepository({});
+    await repo.upsertClassAttendanceBatch({
+      ...attendanceInput,
+      entries: [
+        { studentId: "stu-test-1", status: "present" },
+        { studentId: "stu-test-2", status: "present" },
+      ],
+    });
+    await repo.upsertClassAttendanceBatch({
+      ...attendanceInput,
+      instructorName: "Coach Baru",
+      entries: [{ studentId: "stu-test-1", status: "excused" }],
+    });
+    const active = await repo.listAttendanceRecords({ classId: "cls-a", date: "2026-12-27" });
+    expect(active.map((row) => row.studentId)).toEqual(["stu-test-1"]);
+    expect(active[0]?.instructorName).toBe("Coach Baru");
+    expect(active[0]?.status).toBe("excused");
+  });
+
+  it("stores an empty instructor name for a holiday session", async () => {
+    const repo = await loadRepository({});
+    const saved = await repo.upsertClassAttendanceBatch({
+      classId: "cls-a",
+      sessionDate: "2026-12-27",
+      instructorName: "",
+      recordedBy: "Admin Test",
+      entries: [{ studentId: "stu-test-1", status: "holiday" }],
+    });
+    expect(saved[0]?.instructorName).toBe("");
+    const summaries = repo.computeInstructorSummaries(
+      await repo.listAttendanceRecords({ classId: "cls-a", date: "2026-12-27" })
+    );
+    expect(summaries.some((row) => row.instructorName === "Libur Kelas")).toBe(false);
+  });
+});
+
+describe("local retention is per student", () => {
+  beforeEach(() => {
+    delete process.env.DATABASE_URL;
+  });
+
+  it("keeps another student's games when one student fills the per-student cap", async () => {
+    const repo = await loadRepository({});
+    await repo.saveAnalyzedGame(gameInput("stu-keep", "Lawan"));
+    for (let i = 0; i < 151; i++) {
+      await repo.saveAnalyzedGame(gameInput("stu-busy", `Lawan ${i}`));
+    }
+    expect(await repo.listGames("stu-keep")).toHaveLength(1);
+    expect((await repo.listGames("stu-busy")).length).toBeLessThanOrEqual(150);
+  });
+
+  it("keeps another student's vision sessions when one student fills the cap", async () => {
+    const repo = await loadRepository({});
+    await repo.saveVisionSession({
+      studentId: "stu-keep",
+      mode: "coord_sprint",
+      durationSec: 30,
+      orientation: "white",
+      hideLabels: false,
+      score: 10,
+      attempts: 10,
+      accuracyPct: 100,
+    });
+    for (let i = 0; i < 301; i++) {
+      await repo.saveVisionSession({
+        studentId: "stu-busy",
+        mode: "coord_sprint",
+        durationSec: 30,
+        orientation: "white",
+        hideLabels: false,
+        score: 1,
+        attempts: 1,
+        accuracyPct: 100,
+      });
+    }
+    expect(await repo.listVisionSessions("stu-keep")).toHaveLength(1);
+    expect((await repo.listVisionSessions("stu-busy")).length).toBeLessThanOrEqual(300);
+  });
+});
+
+describe("AI cache bounds in local mode", () => {
+  beforeEach(() => {
+    delete process.env.DATABASE_URL;
+  });
+
+  it("does not grow past the row cap", async () => {
+    const repo = await loadRepository({});
+    const response = { headline: "h", explanation: "e", tip: "t", provider: "test" };
+    for (let i = 0; i < repo.AI_CACHE_MAX_ROWS + 5; i++) {
+      await repo.setAiCache(`k-${i}`, "puzzle", "fen", "e2e4", response);
+    }
+    const stats = await repo.getAiCacheStats();
+    expect(stats.totalEntries).toBe(repo.AI_CACHE_MAX_ROWS);
+  });
+
+  it("treats an expired row as a miss", async () => {
+    const repo = await loadRepository({});
+    const response = { headline: "h", explanation: "e", tip: "t", provider: "test" };
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T00:00:00.000Z"));
+    await repo.setAiCache("expire-me", "puzzle", "fen", "e2e4", response);
+    vi.setSystemTime(new Date("2027-02-01T00:00:00.000Z"));
+    expect(await repo.getAiCache("expire-me")).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("reports totals from every row, not a 50-row sample", async () => {
+    const repo = await loadRepository({});
+    const response = { headline: "h", explanation: "e", tip: "t", provider: "test" };
+    for (let i = 0; i < 60; i++) {
+      const key = `stat-${i}`;
+      await repo.setAiCache(key, "puzzle", "fen", "e2e4", response);
+      await repo.getAiCache(key);
+    }
+    const stats = await repo.getAiCacheStats();
+    expect(stats.totalEntries).toBe(60);
+    expect(stats.totalHits).toBe(60);
+  });
+});
+

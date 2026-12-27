@@ -8,8 +8,9 @@ import {
   SEED_LESSONS,
 } from "@/data/curriculum";
 import { INITIAL_STUDENTS } from "@/data/student-roster";
-import { verifyReportShareToken } from "@/lib/auth";
+import { readReportShareToken } from "@/lib/auth";
 import {
+  getReportTokenVersion,
   getStudentSppSummary,
   getWorkspacePayload,
   listGameSummaries,
@@ -19,6 +20,7 @@ import {
   toPublicSppEntry,
 } from "@/lib/db/repository";
 import { formatTanggalId } from "@/lib/format-tanggal";
+import { resolveSchoolStudents } from "@/lib/school-roster";
 import { todayWibIso } from "@/lib/security";
 import { Logo } from "@/components/ui/Logo";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -30,7 +32,6 @@ import {
   type ClassRoom,
   type Lesson,
   type PuzzleTheme,
-  type StudentRecord,
 } from "@/types/ssci";
 
 export const dynamic = "force-dynamic";
@@ -46,9 +47,11 @@ export default async function ParentReportPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const studentId = verifyReportShareToken(token);
+  const claims = readReportShareToken(token);
+  const studentId = claims?.studentId ?? null;
+  const liveVersion = studentId ? await getReportTokenVersion(studentId) : 0;
 
-  if (!studentId) {
+  if (!studentId || !claims || claims.version !== liveVersion) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-ssci-bg px-4 py-12 text-ssci-ink">
         <div className="w-full max-w-md rounded-2xl border border-ssci-border bg-white p-8 text-center">
@@ -72,9 +75,11 @@ export default async function ParentReportPage({
   }
 
   const ws = (await getWorkspacePayload()) ?? {};
-  const students = Array.isArray(ws.students)
-    ? (ws.students as StudentRecord[])
-    : INITIAL_STUDENTS;
+  const roster = resolveSchoolStudents(ws, {
+    production: process.env.NODE_ENV === "production",
+    fallback: INITIAL_STUDENTS,
+  });
+  const students = roster.ok ? roster.students : [];
   const classes = Array.isArray(ws.classes)
     ? (ws.classes as ClassRoom[])
     : INITIAL_CLASSES;
@@ -85,9 +90,7 @@ export default async function ParentReportPage({
     ? (ws.lessons as Lesson[])
     : SEED_LESSONS;
 
-  const student =
-    students.find((s) => s.id === studentId) ??
-    INITIAL_STUDENTS.find((s) => s.id === studentId);
+  const student = students.find((s) => s.id === studentId);
 
   if (!student) {
     return (

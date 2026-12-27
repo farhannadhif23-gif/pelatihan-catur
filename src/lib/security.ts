@@ -104,6 +104,17 @@ export function isIsoDate(value: string | undefined | null): value is string {
   return Boolean(value && ISO_DATE_RE.test(value.trim()));
 }
 
+/** True when value is a real YYYY-MM-DD calendar day that is today or earlier in WIB. */
+export function isCalendarDateOnOrBeforeTodayWib(
+  value: string | null | undefined,
+  now: Date = new Date()
+): boolean {
+  if (!value || !ISO_DATE_RE.test(value)) return false;
+  const dt = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== value) return false;
+  return value <= todayWibIso(now);
+}
+
 /** Add whole calendar days to an ISO date (YYYY-MM-DD); UTC arithmetic avoids DST drift. */
 export function addDaysToIsoDate(isoDate: string, days: number): string {
   const baseMs = Date.parse(`${isoDate}T00:00:00Z`);

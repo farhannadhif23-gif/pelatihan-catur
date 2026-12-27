@@ -167,6 +167,29 @@ export function StudentProfileView({
     }
   }
 
+  async function handleRevokeReportLink() {
+    setReportBusy(true);
+    setReportNotice(null);
+    try {
+      const res = await fetch("/api/reports/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId: activeStudent.id, action: "revoke" }),
+      });
+      if (res.ok) {
+        setReportUrl("");
+        setCopied(false);
+        setReportNotice("Tautan rapor lama sudah dicabut.");
+      } else {
+        setReportNotice("Tautan rapor belum berhasil dicabut. Coba lagi.");
+      }
+    } catch {
+      setReportNotice("Tautan rapor belum berhasil dicabut. Periksa koneksi lalu coba lagi.");
+    } finally {
+      setReportBusy(false);
+    }
+  }
+
   async function handleGenerateReportLink() {
     setReportBusy(true);
     setCopied(false);
@@ -388,6 +411,14 @@ export function StudentProfileView({
               {reportBusy
                 ? "Menyiapkan tautan rapor..."
                 : "Buat Tautan Rapor Orang Tua"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRevokeReportLink()}
+              disabled={reportBusy}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-ssci-border-strong bg-white px-4 py-2 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg disabled:opacity-60"
+            >
+              Cabut tautan
             </button>
             <p role="status" className="text-xs text-ssci-muted">{reportNotice}</p>
 

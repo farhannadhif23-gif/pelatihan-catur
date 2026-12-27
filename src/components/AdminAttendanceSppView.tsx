@@ -269,7 +269,10 @@ export function AdminAttendanceSppView({
   // Hydrate draft form whenever class, date, or loaded records change
   useEffect(() => {
     const existingForSession = records.filter(
-      (r) => r.classId === selectedClassId && r.sessionDate === sessionDate
+      (r) =>
+        r.classId === selectedClassId &&
+        r.sessionDate === sessionDate &&
+        !r.voidedAt
     );
     const nextStatuses: Record<string, AttendanceStatus> = {};
     const nextNotes: Record<string, string> = {};
@@ -299,7 +302,10 @@ export function AdminAttendanceSppView({
   const savedSessionCount = useMemo(
     () =>
       records.filter(
-        (r) => r.classId === selectedClassId && r.sessionDate === sessionDate
+        (r) =>
+          r.classId === selectedClassId &&
+          r.sessionDate === sessionDate &&
+          !r.voidedAt
       ).length,
     [records, selectedClassId, sessionDate]
   );
@@ -364,7 +370,7 @@ export function AdminAttendanceSppView({
         body: JSON.stringify({
           classId: selectedClassId,
           sessionDate,
-          instructorName: chosenInstructor || "Libur Kelas",
+          instructorName: allHoliday ? "" : chosenInstructor,
           entries: classStudents.map((stu) => ({
             studentId: stu.id,
             status: statusesToSave[stu.id] ?? "present",
@@ -426,7 +432,7 @@ export function AdminAttendanceSppView({
     }
     setDraftStatuses(nextStatuses);
     setDraftNotes(nextNotes);
-    await saveAttendanceBatch(nextStatuses, nextNotes, instructorName || "Libur Kelas");
+    await saveAttendanceBatch(nextStatuses, nextNotes, "");
   }
 
   async function handleTopUpSpp(
@@ -548,6 +554,49 @@ export function AdminAttendanceSppView({
     );
   }
 
+  async function handleRestoreSessionAttendance() {
+    const res = await fetch("/api/attendance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "restore",
+        classId: selectedClassId,
+        sessionDate,
+      }),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      summaries?: Record<string, StudentSppSummary>;
+    };
+    if (!res.ok || !data.ok) {
+      setToast({ type: "err", text: "Gagal memulihkan sesi absensi." });
+      return;
+    }
+    if (data.summaries) setSummaries(data.summaries);
+    await fetchAttendanceData();
+    setToast({ type: "ok", text: "Sesi absensi dipulihkan." });
+  }
+
+  async function handleRestoreLedgerEntry(entry: SppLedgerEntry) {
+    const res = await fetch("/api/spp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "restore", id: entry.id }),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      summaries?: Record<string, StudentSppSummary>;
+    };
+    if (!res.ok || !data.ok) {
+      setToast({ type: "err", text: data.error ?? "Gagal memulihkan transaksi." });
+      return;
+    }
+    if (data.summaries) setSummaries(data.summaries);
+    await fetchSppData();
+    setToast({ type: "ok", text: "Transaksi SPP dipulihkan." });
+  }
+
   async function handleDeleteSessionAttendance() {
     const res = await fetch(
       `/api/attendance?classId=${encodeURIComponent(
@@ -644,7 +693,7 @@ export function AdminAttendanceSppView({
 
     const sessionHeader =
       "\n\nTanggal,Kelas,Nama_Siswa,Status,Potongan_SPP,Pengajar_Internal,Catatan";
-    const sessionRows = records.map((r) => {
+    const sessionRows = records.filter((r) => !r.voidedAt).map((r) => {
       const stu = students.find((s) => s.id === r.studentId);
       const cls = classes.find((c) => c.id === r.classId);
       return [
@@ -762,7 +811,7 @@ export function AdminAttendanceSppView({
     }
     const todayIso = todayWibIso();
     const todayPresent = records.filter(
-      (r) => r.sessionDate === todayIso && r.status === "present"
+      (r) => r.sessionDate === todayIso && r.status === "present" && !r.voidedAt
     ).length;
     return { lowCount, emptyCount, totalRemaining, todayPresent };
   }, [records, students, summaries]);
@@ -996,6 +1045,20 @@ export function AdminAttendanceSppView({
                     Hapus Sesi
                   </button>
                 )}
+                {records.some(
+                  (r) =>
+                    r.classId === selectedClassId &&
+                    r.sessionDate === sessionDate &&
+                    r.voidedAt
+                ) && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRestoreSessionAttendance()}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-ssci-border-strong bg-white px-3 py-1.5 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
+                  >
+                    Pulihkan
+                  </button>
+                )}
               </div>
 
               <Button
@@ -1058,12 +1121,28 @@ export function AdminAttendanceSppView({
               <p className="text-xs text-ssci-subtle">Status Sesi ({sessionDate})</p>
               <p
                 className={`mt-1 font-display text-sm font-extrabold tabular-nums ${
-                  savedSessionCount > 0 ? "text-ssci-success" : "text-amber-700"
+                  savedSessionCount > 0
+                    ? "text-ssci-success"
+                    : records.some(
+                          (r) =>
+                            r.classId === selectedClassId &&
+                            r.sessionDate === sessionDate &&
+                            r.voidedAt
+                        )
+                      ? "text-ssci-muted line-through"
+                      : "text-amber-700"
                 }`}
               >
                 {savedSessionCount > 0
                   ? `Tersimpan (${savedSessionCount} siswa)`
-                  : "Belum disimpan"}
+                  : records.some(
+                        (r) =>
+                          r.classId === selectedClassId &&
+                          r.sessionDate === sessionDate &&
+                          r.voidedAt
+                      )
+                    ? "Sesi dibatalkan"
+                    : "Belum disimpan"}
               </p>
             </div>
             <button
@@ -1782,7 +1861,7 @@ export function AdminAttendanceSppView({
                       key={entry.id}
                       className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
                     >
-                      <div>
+                      <div className={entry.voidedAt ? "opacity-70 line-through" : ""}>
                         <p className="font-bold text-ssci-ink">
                           {stu?.name ?? entry.studentId} ·{" "}
                           <span className="font-mono text-ssci-success">
@@ -1802,22 +1881,32 @@ export function AdminAttendanceSppView({
                           {entry.recordedBy ?? "Admin"}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setConfirmState({
-                            title: "Batalkan Transaksi Top-Up SPP?",
-                            description: `Entri ${entry.deltaSessions} sesi untuk ${stu?.name ?? entry.studentId} pada ${entry.paymentDate} akan dihapus.`,
-                            confirmLabel: "Ya, Batalkan",
-                            tone: "danger",
-                            onConfirm: () => handleDeleteLedgerEntry(entry),
-                          })
-                        }
-                        className="inline-flex items-center gap-1 rounded border border-ssci-danger-border bg-ssci-danger-soft px-2.5 py-1 font-semibold text-ssci-danger hover:bg-ssci-danger-soft"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Batalkan
-                      </button>
+                      {entry.voidedAt ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleRestoreLedgerEntry(entry)}
+                          className="inline-flex items-center gap-1 rounded border border-ssci-border-strong bg-white px-2.5 py-1 font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
+                        >
+                          Pulihkan
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              title: "Batalkan Transaksi Top-Up SPP?",
+                              description: `Entri ${entry.deltaSessions} sesi untuk ${stu?.name ?? entry.studentId} pada ${entry.paymentDate} akan dibatalkan. Baris tetap tersimpan dan bisa dipulihkan.`,
+                              confirmLabel: "Ya, Batalkan",
+                              tone: "danger",
+                              onConfirm: () => handleDeleteLedgerEntry(entry),
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded border border-ssci-danger-border bg-ssci-danger-soft px-2.5 py-1 font-semibold text-ssci-danger hover:bg-ssci-danger-soft"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Batalkan
+                        </button>
+                      )}
                     </div>
                   );
                 })}

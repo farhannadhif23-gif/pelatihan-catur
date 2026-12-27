@@ -271,11 +271,15 @@ assert(
 
 // Next config security headers check
 const nextConfigSrc = fs.readFileSync(path.join(ROOT, "next.config.ts"), "utf8");
+const middlewareSrc = fs.readFileSync(path.join(ROOT, "src/middleware.ts"), "utf8");
+const cspSrc = fs.readFileSync(path.join(ROOT, "src/lib/csp.ts"), "utf8");
 assert(
-  nextConfigSrc.includes("Content-Security-Policy") &&
+  middlewareSrc.includes("Content-Security-Policy") &&
+    cspSrc.includes("nonce-") &&
+    !/script-src[^\n]*unsafe-inline/.test(cspSrc) &&
     nextConfigSrc.includes("X-Frame-Options") &&
     nextConfigSrc.includes("X-Content-Type-Options"),
-  "next.config.ts configures CSP, X-Frame-Options, and X-Content-Type-Options"
+  "middleware sets nonce CSP; next.config.ts keeps X-Frame-Options and X-Content-Type-Options"
 );
 
 // Production fail-fast secret check

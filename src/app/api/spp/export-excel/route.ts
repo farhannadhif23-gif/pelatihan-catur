@@ -11,6 +11,7 @@ import {
   listSppLedgerEntries,
 } from "@/lib/db/repository";
 import { buildAttendanceSppWorkbookBuffer, isExportRangeAllowed } from "@/lib/excel-recap";
+import { resolveSchoolStudents } from "@/lib/school-roster";
 import { todayWibIso } from "@/lib/security";
 import type { ClassRoom, StudentRecord } from "@/types/ssci";
 
@@ -85,10 +86,14 @@ async function buildExport(req: NextRequest): Promise<NextResponse> {
     ws && Array.isArray(ws.classes) && ws.classes.length > 0
       ? (ws.classes as ClassRoom[])
       : INITIAL_CLASSES;
-  const allStudents: StudentRecord[] =
-    ws && Array.isArray(ws.students) && ws.students.length > 0
-      ? (ws.students as StudentRecord[])
-      : INITIAL_STUDENTS;
+  const roster = resolveSchoolStudents(ws, {
+    production: process.env.NODE_ENV === "production",
+    fallback: INITIAL_STUDENTS,
+  });
+  if (!roster.ok) {
+    return NextResponse.json({ error: roster.error }, { status: 503 });
+  }
+  const allStudents: StudentRecord[] = roster.students;
 
   const allStudentIds = allStudents.map((s) => s.id);
 

@@ -11,8 +11,11 @@ import {
   getWorkspacePayload,
   listAttendanceRecords,
   listPublicStudentAttendance,
+  restoreClassSessionAttendance,
   upsertClassAttendanceBatch,
 } from "@/lib/db/repository";
+import { resolveSchoolStudents } from "@/lib/school-roster";
+import { isCalendarDateOnOrBeforeTodayWib, isIsoDate } from "@/lib/security";
 import type { AttendanceStatus, ClassRoom, StudentRecord } from "@/types/ssci";
 
 const ALLOWED_STATUSES = new Set<AttendanceStatus>([
@@ -23,26 +26,28 @@ const ALLOWED_STATUSES = new Set<AttendanceStatus>([
 ]);
 
 function isValidCalendarDate(value: string | null | undefined): value is string {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (!isIsoDate(value)) return false;
   const dt = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === value;
 }
 
-async function resolveSchoolIds(): Promise<{
-  studentIds: string[];
-  classIds: string[];
-}> {
+async function resolveSchoolRoster(): Promise<
+  | { ok: true; students: StudentRecord[]; classIds: string[] }
+  | { ok: false; error: string }
+> {
   const ws = await getWorkspacePayload();
-  const studentList =
-    ws && Array.isArray(ws.students) && ws.students.length > 0
-      ? (ws.students as StudentRecord[])
-      : INITIAL_STUDENTS;
+  const roster = resolveSchoolStudents(ws, {
+    production: process.env.NODE_ENV === "production",
+    fallback: INITIAL_STUDENTS,
+  });
+  if (!roster.ok) return roster;
   const classList =
     ws && Array.isArray(ws.classes) && ws.classes.length > 0
       ? (ws.classes as ClassRoom[])
       : INITIAL_CLASSES;
   return {
-    studentIds: studentList.map((s) => s.id),
+    ok: true,
+    students: roster.students,
     classIds: classList.map((c) => c.id),
   };
 }
@@ -65,7 +70,6 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Strict student/parent view: ONLY own studentId & NEVER expose instructorName
     const [records, summary] = await Promise.all([
       listPublicStudentAttendance(ownStudentId, 50),
       getStudentSppSummary(ownStudentId),
@@ -93,21 +97,24 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Format tanggal akhir tidak valid." }, { status: 400 });
   }
 
-  const [{ studentIds }, scopedRecords] = await Promise.all([
-    resolveSchoolIds(),
-    listAttendanceRecords({
-      classId,
-      date,
-      fromDate,
-      toDate,
-    }),
-  ]);
+  const roster = await resolveSchoolRoster();
+  if (!roster.ok) {
+    return NextResponse.json({ error: roster.error }, { status: 503 });
+  }
+
+  const scopedRecords = await listAttendanceRecords({
+    classId,
+    date,
+    fromDate,
+    toDate,
+    includeVoided: true,
+  });
 
   const records = requestedStudentId
     ? scopedRecords.filter((row) => row.studentId === requestedStudentId)
     : scopedRecords;
 
-  const summaries = await getAllStudentsSppSummaries(studentIds);
+  const summaries = await getAllStudentsSppSummaries(roster.students.map((s) => s.id));
 
   return NextResponse.json({
     ok: true,
@@ -137,6 +144,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as {
+      action?: "restore";
       classId?: string;
       sessionDate?: string;
       instructorName?: string;
@@ -145,14 +153,31 @@ export async function POST(req: NextRequest) {
 
     const classId = body.classId?.trim() ?? "";
     const sessionDate = body.sessionDate?.trim() ?? "";
+
+    if (body.action === "restore") {
+      if (!classId || classId.length > 64 || !isValidCalendarDate(sessionDate)) {
+        return NextResponse.json(
+          { error: "classId dan sessionDate (YYYY-MM-DD) wajib valid." },
+          { status: 400 }
+        );
+      }
+      const restoredCount = await restoreClassSessionAttendance(classId, sessionDate);
+      const roster = await resolveSchoolRoster();
+      if (!roster.ok) {
+        return NextResponse.json({ error: roster.error }, { status: 503 });
+      }
+      const summaries = await getAllStudentsSppSummaries(roster.students.map((s) => s.id));
+      return NextResponse.json({ ok: true, restoredCount, summaries });
+    }
+
     const rawEntries = Array.isArray(body.entries) ? body.entries : [];
 
     if (!classId || classId.length > 64) {
       return NextResponse.json({ error: "ID kelas tidak valid." }, { status: 400 });
     }
-    if (!isValidCalendarDate(sessionDate)) {
+    if (!isCalendarDateOnOrBeforeTodayWib(sessionDate)) {
       return NextResponse.json(
-        { error: "Tanggal sesi wajib berformat YYYY-MM-DD yang valid." },
+        { error: "Tanggal sesi wajib YYYY-MM-DD dan tidak boleh setelah hari ini (WIB)." },
         { status: 400 }
       );
     }
@@ -163,8 +188,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { studentIds, classIds } = await resolveSchoolIds();
-    const validClassSet = new Set(classIds);
+    const roster = await resolveSchoolRoster();
+    if (!roster.ok) {
+      return NextResponse.json({ error: roster.error }, { status: 503 });
+    }
+    const validClassSet = new Set(roster.classIds);
     if (!validClassSet.has(classId)) {
       return NextResponse.json(
         { error: `Kelas "${classId}" tidak ditemukan di database sekolah.` },
@@ -172,7 +200,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const validStudentSet = new Set(studentIds);
+    const studentsById = new Map(roster.students.map((s) => [s.id, s]));
     const seenStudentIds = new Set<string>();
     const cleanEntries: Array<{
       studentId: string;
@@ -183,9 +211,16 @@ export async function POST(req: NextRequest) {
     for (const item of rawEntries) {
       const sid = item.studentId?.trim() ?? "";
       const st = item.status?.trim() as AttendanceStatus;
-      if (!sid || !validStudentSet.has(sid)) {
+      const student = studentsById.get(sid);
+      if (!sid || !student) {
         return NextResponse.json(
           { error: `Siswa "${sid}" tidak ditemukan di database sekolah.` },
+          { status: 400 }
+        );
+      }
+      if (student.classId !== classId) {
+        return NextResponse.json(
+          { error: `Siswa "${sid}" tidak terdaftar di kelas ini.` },
           { status: 400 }
         );
       }
@@ -221,14 +256,12 @@ export async function POST(req: NextRequest) {
     const saved = await upsertClassAttendanceBatch({
       classId,
       sessionDate,
-      instructorName: instructorName || "Libur Kelas",
+      instructorName: allHoliday ? "" : instructorName,
       recordedBy: session.name,
       entries: cleanEntries,
     });
 
-    const summaries = await getAllStudentsSppSummaries(
-      Array.from(validStudentSet)
-    );
+    const summaries = await getAllStudentsSppSummaries(roster.students.map((s) => s.id));
 
     return NextResponse.json({
       ok: true,
@@ -269,9 +302,12 @@ export async function DELETE(req: NextRequest) {
     );
   }
 
-  const deletedCount = await deleteClassSessionAttendance(classId, sessionDate);
-  const { studentIds } = await resolveSchoolIds();
-  const summaries = await getAllStudentsSppSummaries(studentIds);
+  const deletedCount = await deleteClassSessionAttendance(classId, sessionDate, session.name);
+  const roster = await resolveSchoolRoster();
+  if (!roster.ok) {
+    return NextResponse.json({ error: roster.error }, { status: 503 });
+  }
+  const summaries = await getAllStudentsSppSummaries(roster.students.map((s) => s.id));
 
   return NextResponse.json({
     ok: true,

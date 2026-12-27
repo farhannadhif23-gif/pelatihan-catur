@@ -188,6 +188,8 @@ export interface PublicAttendanceRecord {
   sppDeducted: 0 | 1;
   note: string;
   updatedAt: string;
+  voidedAt?: string | null;
+  voidedBy?: string | null;
 }
 
 /** Versi lengkap khusus Admin & Owner (memuat siapa pengajar hari itu) */
@@ -205,6 +207,8 @@ export interface SppLedgerEntry {
   note: string;
   recordedBy?: string;
   createdAt: string;
+  voidedAt?: string | null;
+  voidedBy?: string | null;
 }
 
 export interface StudentSppSummary {

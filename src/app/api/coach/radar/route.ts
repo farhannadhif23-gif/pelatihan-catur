@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { INITIAL_STUDENTS } from "@/data/student-roster";
 import { getServerSession } from "@/lib/auth";
 import { buildCoachRadar, getWorkspacePayload } from "@/lib/db/repository";
-import type { StudentRecord } from "@/types/ssci";
+import { resolveSchoolStudents } from "@/lib/school-roster";
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession();
@@ -18,10 +18,14 @@ export async function GET(req: NextRequest) {
 
   const classId = req.nextUrl.searchParams.get("classId") ?? undefined;
   const workspace = await getWorkspacePayload();
-  const students =
-    Array.isArray(workspace?.students) && workspace.students.length > 0
-      ? (workspace.students as StudentRecord[])
-      : INITIAL_STUDENTS;
+  const roster = resolveSchoolStudents(workspace, {
+    production: process.env.NODE_ENV === "production",
+    fallback: INITIAL_STUDENTS,
+  });
+  if (!roster.ok) {
+    return NextResponse.json({ error: roster.error }, { status: 503 });
+  }
+  const students = roster.students;
 
   const radar = await buildCoachRadar(students, classId);
   return NextResponse.json({ radar });

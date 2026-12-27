@@ -5,7 +5,11 @@ export const metadata: Metadata = {
   title: "Beranda",
 };
 
-// Static: the "already signed in" redirect for `/` lives in src/middleware.ts.
+// Per-request render: middleware issues a fresh CSP nonce, and Next can stamp it
+// onto scripts only when this page is not a build-time prerender. The signed-in
+// redirect for `/` still lives in src/middleware.ts.
+export const dynamic = "force-dynamic";
+
 export default function HomePage() {
   return <LandingPage />;
 }

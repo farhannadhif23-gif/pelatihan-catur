@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiErrorResponse } from "@/lib/server/errors";
 import { getServerSession, isSameOriginRequest } from "@/lib/auth";
-import { listGameSummaries, listGames, saveAnalyzedGame } from "@/lib/db/repository";
+import {
+  countStudentGamesOnWibDate,
+  listGameSummaries,
+  listGames,
+  MAX_GAMES_PER_STUDENT_PER_DAY,
+  saveAnalyzedGame,
+} from "@/lib/db/repository";
 import type {
   AnalyzedGameRecord,
   GameMoveClassification,
@@ -107,6 +113,13 @@ export async function POST(req: NextRequest) {
     const studentId = isStaff
       ? body.studentId?.trim() || session.studentId || session.id
       : session.studentId || session.id;
+
+    if ((await countStudentGamesOnWibDate(studentId)) >= MAX_GAMES_PER_STUDENT_PER_DAY) {
+      return NextResponse.json(
+        { error: "Batas 20 partai per hari sudah tercapai." },
+        { status: 429 }
+      );
+    }
 
     if (typeof body.pgn !== "string" || !body.pgn.trim() || body.pgn.length > 30_000) {
       return NextResponse.json(

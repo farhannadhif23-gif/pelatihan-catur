@@ -55,6 +55,23 @@ describe("computeSppSummaryFromData", () => {
     });
   });
 
+  it("ignores voided attendance and ledger rows", () => {
+    const summary = computeSppSummaryFromData(
+      "stu-1",
+      [
+        { ...att("present", "2026-12-01"), voidedAt: "2026-12-02T00:00:00.000Z" },
+        att("present", "2026-12-03"),
+      ],
+      [
+        { ...led(4, "2026-11-01"), voidedAt: "2026-11-02T00:00:00.000Z" },
+        led(2, "2026-11-08"),
+      ]
+    );
+    expect(summary.totalPurchasedSessions).toBe(2);
+    expect(summary.usedPresentSessions).toBe(1);
+    expect(summary.remainingSessions).toBe(1);
+  });
+
   it("a negative correction lowers the balance and can push it into arrears", () => {
     const summary = computeSppSummaryFromData(
       "stu-1",
