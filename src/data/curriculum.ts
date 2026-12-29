@@ -218,7 +218,7 @@ export const SEED_LESSONS: Lesson[] = [
         type: "explain",
         title: "Hafalkan Nilai Buah Catur!",
         instruction:
-          "Setiap buah punya nilai: Pion = 1, Kuda = 3, Gajah = 3, Benteng = 5, Menteri = 9, dan Raja = tak ternilai. Selalu pilih memakan buah yang nilainya lebih tinggi atau gratis!",
+          "Setiap buah punya nilai: Pion = 1, Kuda = 3, Gajah = 3, Benteng = 5, Menteri = 9, dan Raja = tak ternilai. Nilai ini perkiraan, bukan aturan FIDE: sebelum menangkap, periksa apakah buah penangkap akan dimakan balik dan apakah Rajamu tetap aman!",
         fen: "4k3/ppp2ppp/8/3r4/2B5/8/PPP2PPP/4K3 w - - 0 1",
         orientation: "white",
         demoMove: "c4d5",
@@ -237,7 +237,7 @@ export const SEED_LESSONS: Lesson[] = [
         fen: "4k3/p1p2ppp/8/1p1r4/2B5/8/PPP2PPP/4K3 w - - 0 1",
         orientation: "white",
         solutionMoves: ["c4d5"],
-        hintText: "Benteng bernilai 5 poin, jauh lebih mahal daripada Pion (1 poin)!",
+        hintText: "Benteng bernilai kira-kira 5 poin; periksa juga apakah Benteng d5 dijaga sebelum menangkap.",
         successMessage: "Tepat! Bxd5 langsung memenangkan Benteng penuh (+5 poin)!",
         wrongMoveMessage: "Cek lagi nilai buahnya — ada Benteng gratis di d5!",
       },
@@ -314,7 +314,7 @@ export const SEED_LESSONS: Lesson[] = [
         type: "challenge",
         title: "Langkah 3: Amankan Raja dengan Rokade Pendek!",
         instruction:
-          "Gajah dan Kuda sudah keluar. Sesuai aturan FIDE, Raja bisa melangkah 2 kotak ke kanan (e1 → g1) untuk melakukan Rokade Pendek (O-O)!",
+          "Gajah dan Kuda sudah keluar. Di posisi ini Raja dan Benteng h1 belum pernah bergerak, jalurnya kosong, Raja tidak sedang skak, dan petak e1–f1–g1 tidak diserang. Lakukan rokade pendek dengan menggerakkan Raja e1 → g1; Benteng otomatis berpindah ke f1!",
         fen: "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
         orientation: "white",
         solutionMoves: ["e1g1"],
@@ -367,7 +367,7 @@ export const SEED_LESSONS: Lesson[] = [
         type: "challenge",
         title: "Praktek 2: Promosi Pion Menjadi Menteri!",
         instruction:
-          "Pion Putih di d7 tinggal selangkah lagi mencapai baris ke-8. Dorong ke d8 dan promosikan jadi Menteri (Q) untuk langsung Skakmat!",
+          "Pion Putih di d7 tinggal selangkah lagi mencapai baris ke-8. Saat mencapai baris ke-8, pion wajib diganti Menteri, Benteng, Gajah, atau Kuda. Di posisi ini, pilih Menteri (Q) agar langsung Skakmat!",
         fen: "6k1/3P1ppp/8/8/8/8/5PPP/6K1 w - - 0 1",
         orientation: "white",
         solutionMoves: ["d7d8q"],

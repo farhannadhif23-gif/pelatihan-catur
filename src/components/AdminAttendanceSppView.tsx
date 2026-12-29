@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
+import { formatTanggalId } from "@/lib/format-tanggal";
 import type { SessionUser } from "@/lib/auth";
 import { randomId, sanitizeCsvCell, todayWibIso } from "@/lib/security";
 import { paginateRows, pageCount, SEARCH_DEBOUNCE_MS } from "@/lib/table-page";
@@ -97,6 +98,7 @@ export function AdminAttendanceSppView({
     {}
   );
   const [ledger, setLedger] = useState<SppLedgerEntry[]>([]);
+  const [ledgerStudentId, setLedgerStudentId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -115,7 +117,7 @@ export function AdminAttendanceSppView({
   const [customTopUpFor, setCustomTopUpFor] = useState<string | null>(null);
   const [customDelta, setCustomDelta] = useState("4");
   const [customAmountIdr, setCustomAmountIdr] = useState("");
-  const [customNote, setCustomNote] = useState("Pembayaran Paket SPP");
+  const [customNote, setCustomNote] = useState("Penambahan kuota SPP");
   const [busyStudentId, setBusyStudentId] = useState<string | null>(null);
   const [copiedWaId, setCopiedWaId] = useState<string | null>(null);
   const [exportingExcel, setExportingExcel] = useState(false);
@@ -242,7 +244,10 @@ export function AdminAttendanceSppView({
   }, [fromDate, recapClassFilter, selectedClassId, sessionDate, subMode, toDate]);
 
   const fetchSppData = useCallback(async () => {
-    const sppRes = await fetch("/api/spp", { cache: "no-store" });
+    const url = ledgerStudentId
+      ? `/api/spp?studentId=${encodeURIComponent(ledgerStudentId)}`
+      : "/api/spp";
+    const sppRes = await fetch(url, { cache: "no-store" });
     if (!sppRes.ok) return;
     const sppData = (await sppRes.json()) as {
       summaries?: Record<string, StudentSppSummary>;
@@ -250,7 +255,7 @@ export function AdminAttendanceSppView({
     };
     if (sppData.summaries) setSummaries(sppData.summaries);
     setLedger(sppData.ledger ?? []);
-  }, []);
+  }, [ledgerStudentId]);
 
   // Mutations refetch only the collection they changed, so one click means one request.
   const fetchAllData = useCallback(async () => {
@@ -441,6 +446,15 @@ export function AdminAttendanceSppView({
     amountIdr?: number | null,
     note?: string
   ) {
+    if (
+      !Number.isInteger(deltaSessions) || deltaSessions === 0 ||
+      deltaSessions < -50 || deltaSessions > 100 ||
+      (amountIdr != null &&
+        (!Number.isInteger(amountIdr) || amountIdr < 0 || amountIdr > 100_000_000))
+    ) {
+      setToast({ type: "err", text: "Isi jumlah sesi dan nominal yang valid sebelum menyimpan." });
+      return;
+    }
     setBusyStudentId(studentId);
     setToast(null);
     try {
@@ -453,7 +467,9 @@ export function AdminAttendanceSppView({
           deltaSessions,
           amountIdr: amountIdr ?? null,
           paymentDate: todayWibIso(),
-          note: note?.trim() || `Paket +${deltaSessions} Sesi SPP`,
+          note: note?.trim() || (deltaSessions > 0
+            ? `Penambahan kuota +${deltaSessions} sesi`
+            : `Koreksi ${deltaSessions} sesi`),
         }),
       });
       const data = (await res.json()) as {
@@ -479,6 +495,11 @@ export function AdminAttendanceSppView({
         `${stu?.name ?? studentId} (${deltaSessions > 0 ? `+${deltaSessions}` : deltaSessions} sesi, sisa ${nextRem}).`
       );
       setCustomTopUpFor(null);
+    } catch {
+      setToast({
+        type: "err",
+        text: "Koneksi gagal. Periksa riwayat transaksi sebelum mencoba lagi agar kuota tidak tercatat dua kali.",
+      });
     } finally {
       setBusyStudentId(null);
     }
@@ -526,6 +547,11 @@ export function AdminAttendanceSppView({
         "Top-Up SPP Massal",
         `+${deltaSessions} sesi untuk ${ids.length} siswa di ${targetClass?.name ?? targetClassId}.`
       );
+    } catch {
+      setToast({
+        type: "err",
+        text: "Koneksi gagal. Periksa riwayat sebelum mengulang top-up massal agar kuota tidak tercatat dua kali.",
+      });
     } finally {
       setSaving(false);
     }
@@ -1224,7 +1250,7 @@ export function AdminAttendanceSppView({
               onClick={() =>
                 setConfirmState({
                   title: "Top-Up +4 Sesi untuk 1 Kelas?",
-                  description: `Seluruh ${classStudents.length} siswa di ${selectedClass?.name ?? "kelas ini"} akan ditambah +4 sesi SPP hari ini (${todayWibIso()}).`,
+                  description: `Seluruh ${classStudents.length} siswa di ${selectedClass?.name ?? "kelas ini"} akan ditambah +4 sesi pada ${formatTanggalId(todayWibIso())}. Nominal pembayaran tidak dicatat; pastikan seluruh siswa sudah berhak mendapat kuota.`,
                   confirmLabel: "Ya, Tambah +4 Sesi",
                   tone: "primary",
                   onConfirm: () => handleBulkClassTopUp(4, selectedClassId),
@@ -1283,7 +1309,7 @@ export function AdminAttendanceSppView({
                           </span>
                         </div>
                         <p className="mt-0.5 text-xs text-ssci-subtle tabular-nums">
-                          @{stu.username} · Dibayar: {sum?.totalPurchasedSessions ?? 0} ·
+                          @{stu.username} · Ditambahkan: {sum?.totalPurchasedSessions ?? 0} ·
                           Terpakai: {sum?.totalDeductedSessions ?? 0} · Izin/Libur:{" "}
                           {(sum?.excusedSessions ?? 0) + (sum?.holidaySessions ?? 0)}
                         </p>
@@ -1294,8 +1320,16 @@ export function AdminAttendanceSppView({
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void handleTopUpSpp(stu.id, 4)}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-ssci-success-border bg-ssci-success-soft px-2.5 py-1 text-xs font-bold text-ssci-success hover:bg-ssci-success-soft disabled:opacity-50"
+                          onClick={() => setConfirmState({
+                            title: "Tambahkan 4 Sesi Kuota?",
+                            description: `${stu.name}: ${badge.label} → ${
+                              (sum?.remainingSessions ?? 0) + 4
+                            } sesi. Nominal pembayaran tidak dicatat. Lanjutkan hanya jika kuota sudah disetujui.`,
+                            confirmLabel: "Ya, Tambah 4 Sesi",
+                            tone: "primary",
+                            onConfirm: () => handleTopUpSpp(stu.id, 4),
+                          })}
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-ssci-success-border bg-ssci-success-soft px-2.5 py-1 text-xs font-bold text-ssci-success hover:bg-ssci-success-soft disabled:opacity-50"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           +4 SPP
@@ -1306,9 +1340,9 @@ export function AdminAttendanceSppView({
                             setCustomTopUpFor(isCustomOpen ? null : stu.id);
                             setCustomDelta("4");
                             setCustomAmountIdr("");
-                            setCustomNote("Pembayaran Paket SPP");
+                            setCustomNote("Penambahan kuota SPP");
                           }}
-                          className="rounded-md border border-ssci-border-strong bg-white px-2.5 py-1 text-xs font-semibold text-ssci-muted hover:bg-ssci-subtle-bg"
+                          className="min-h-[44px] rounded-md border border-ssci-border-strong bg-white px-2.5 py-1 text-xs font-semibold text-ssci-muted hover:bg-ssci-subtle-bg"
                         >
                           {isCustomOpen ? "Tutup" : "Kustom"}
                         </button>
@@ -1316,7 +1350,7 @@ export function AdminAttendanceSppView({
                           type="button"
                           onClick={() => void handleCopyParentWa(stu.id)}
                           title="Salin info status & sisa SPP untuk Orang Tua (tanpa nama pengajar)"
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-ssci-border-strong bg-ssci-canvas px-2.5 py-1 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-ssci-border-strong bg-ssci-canvas px-2.5 py-1 text-xs font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
                         >
                           {copiedWaId === stu.id ? (
                             <>
@@ -1396,31 +1430,31 @@ export function AdminAttendanceSppView({
                             type="button"
                             onClick={() => {
                               setCustomDelta("4");
-                              setCustomNote("Pembayaran Paket 4 Sesi (1 Bulan)");
+                              setCustomNote("Penambahan kuota 4 sesi");
                             }}
                             className="rounded border border-ssci-success-border bg-ssci-success-soft px-2 py-1 text-xs font-bold text-ssci-success hover:bg-ssci-success-soft"
                           >
-                            +4 Sesi (1 Bln)
+                            +4 Sesi
                           </button>
                           <button
                             type="button"
                             onClick={() => {
                               setCustomDelta("8");
-                              setCustomNote("Pembayaran Paket 8 Sesi (2 Bulan)");
+                              setCustomNote("Penambahan kuota 8 sesi");
                             }}
                             className="rounded border border-ssci-success-border bg-ssci-success-soft px-2 py-1 text-xs font-bold text-ssci-success hover:bg-ssci-success-soft"
                           >
-                            +8 Sesi (2 Bln)
+                            +8 Sesi
                           </button>
                           <button
                             type="button"
                             onClick={() => {
                               setCustomDelta("12");
-                              setCustomNote("Pembayaran Paket 12 Sesi (3 Bulan)");
+                              setCustomNote("Penambahan kuota 12 sesi");
                             }}
                             className="rounded border border-ssci-success-border bg-ssci-success-soft px-2 py-1 text-xs font-bold text-ssci-success hover:bg-ssci-success-soft"
                           >
-                            +12 Sesi (3 Bln)
+                            +12 Sesi
                           </button>
                           <button
                             type="button"
@@ -1457,7 +1491,7 @@ export function AdminAttendanceSppView({
                             htmlFor={`spp-idr-${stu.id}`}
                             className="mb-1 block text-xs font-semibold text-ssci-muted"
                           >
-                            Nominal Rp (Opsional)
+                            Nominal diterima Rp (opsional)
                           </label>
                           <input
                             id={`spp-idr-${stu.id}`}
@@ -1475,7 +1509,7 @@ export function AdminAttendanceSppView({
                             htmlFor={`spp-note-${stu.id}`}
                             className="mb-1 block text-xs font-semibold text-ssci-muted"
                           >
-                            Keterangan Pembayaran
+                            Keterangan Transaksi
                           </label>
                           <input
                             id={`spp-note-${stu.id}`}
@@ -1488,17 +1522,25 @@ export function AdminAttendanceSppView({
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() =>
-                            void handleTopUpSpp(
-                              stu.id,
-                              Number(customDelta) || 4,
-                              customAmountIdr.trim() ? Number(customAmountIdr) : null,
-                              customNote
-                            )
-                          }
+                          onClick={() => {
+                            const delta = Number(customDelta);
+                            const amount = customAmountIdr.trim() ? Number(customAmountIdr) : null;
+                            if (!Number.isInteger(delta) || delta === 0 || delta < -50 || delta > 100 ||
+                                (amount != null && (!Number.isInteger(amount) || amount < 0 || amount > 100_000_000))) {
+                              setToast({ type: "err", text: "Isi jumlah sesi dan nominal yang valid sebelum menyimpan." });
+                              return;
+                            }
+                            setConfirmState({
+                              title: delta > 0 ? "Tambahkan Kuota SPP?" : "Koreksi Kuota SPP?",
+                              description: `${stu.name}: ${sum?.remainingSessions ?? 0} → ${(sum?.remainingSessions ?? 0) + delta} sesi. ${amount == null ? "Nominal pembayaran tidak dicatat." : `Nominal diterima Rp ${amount.toLocaleString("id-ID")}.`} ${customNote.trim()}`,
+                              confirmLabel: "Ya, Simpan Transaksi",
+                              tone: "primary",
+                              onConfirm: () => handleTopUpSpp(stu.id, delta, amount, customNote),
+                            });
+                          }}
                           className="rounded-md bg-ssci-ink px-3.5 py-1.5 text-xs font-bold text-white hover:bg-ssci-ink-hover disabled:opacity-50"
                         >
-                          Simpan Top-Up
+                          Simpan Transaksi
                         </button>
                         </div>
                       </div>
@@ -1667,7 +1709,7 @@ export function AdminAttendanceSppView({
                   onClick={() =>
                     setConfirmState({
                       title: "Top-Up +4 Sesi untuk 1 Kelas?",
-                      description: `Seluruh siswa di kelas terpilih akan ditambah +4 sesi SPP hari ini (${todayWibIso()}).`,
+                      description: `Seluruh siswa di kelas terpilih akan ditambah +4 sesi pada ${formatTanggalId(todayWibIso())}. Nominal pembayaran tidak dicatat; pastikan seluruh siswa sudah berhak mendapat kuota.`,
                       confirmLabel: "Ya, Tambah +4 Sesi",
                       tone: "primary",
                       onConfirm: () => handleBulkClassTopUp(4, recapClassFilter),
@@ -1805,8 +1847,16 @@ export function AdminAttendanceSppView({
                         <button
                           type="button"
                           disabled={busyStudentId === stu.id}
-                          onClick={() => void handleTopUpSpp(stu.id, 4)}
-                          className="inline-flex items-center gap-1 rounded border border-ssci-success-border bg-ssci-success-soft px-2.5 py-1 font-bold text-ssci-success hover:bg-ssci-success-soft disabled:opacity-50"
+                          onClick={() => setConfirmState({
+                            title: "Tambahkan 4 Sesi Kuota?",
+                            description: `${stu.name}: ${badge.label} → ${
+                              (sum?.remainingSessions ?? 0) + 4
+                            } sesi. Nominal pembayaran tidak dicatat. Lanjutkan hanya jika kuota sudah disetujui.`,
+                            confirmLabel: "Ya, Tambah 4 Sesi",
+                            tone: "primary",
+                            onConfirm: () => handleTopUpSpp(stu.id, 4),
+                          })}
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded border border-ssci-success-border bg-ssci-success-soft px-2.5 py-1 font-bold text-ssci-success hover:bg-ssci-success-soft disabled:opacity-50"
                         >
                           +4 SPP
                         </button>
@@ -1845,16 +1895,26 @@ export function AdminAttendanceSppView({
 
           {/* Recent Top-Up Ledger History (with Undo) */}
           <div className="rounded-xl border border-ssci-border bg-white p-5">
-            <h3 className="font-display text-base font-bold text-ssci-ink">
-              Riwayat Transaksi Top-Up SPP Terbaru ({ledger.length})
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-base font-bold text-ssci-ink">Riwayat perubahan kuota SPP</h3>
+                <p className="text-xs text-ssci-muted">Nominal kosong berarti pembayaran belum dicatat di sistem, bukan Rp 0. Transaksi batal tetap tersimpan untuk audit. Menampilkan maksimal 120 transaksi terbaru untuk pilihan ini.</p>
+              </div>
+              <label className="text-xs font-semibold text-ssci-ink" htmlFor="spp-ledger-student">
+                Siswa
+                <select id="spp-ledger-student" value={ledgerStudentId} onChange={(e) => setLedgerStudentId(e.target.value)} className="ml-2 min-h-[44px] rounded-md border border-ssci-border-strong bg-white px-2 text-xs">
+                  <option value="">Semua siswa</option>
+                  {students.map((stu) => <option key={stu.id} value={stu.id}>{stu.name}</option>)}
+                </select>
+              </label>
+            </div>
             {ledger.length === 0 ? (
               <p className="mt-2 text-xs text-ssci-subtle">
-                Belum ada riwayat top-up kuota SPP tercatat.
+                Belum ada transaksi kuota SPP yang tercatat.
               </p>
             ) : (
               <div className="mt-3 divide-y divide-ssci-border">
-                {ledger.slice(0, 20).map((entry) => {
+                {ledger.map((entry) => {
                   const stu = students.find((s) => s.id === entry.studentId);
                   return (
                     <div
@@ -1870,15 +1930,16 @@ export function AdminAttendanceSppView({
                               : entry.deltaSessions}{" "}
                             sesi
                           </span>
-                          {entry.amountIdr ? (
+                          {entry.amountIdr != null ? (
                             <span className="ml-1.5 font-mono text-ssci-muted">
                               (Rp {entry.amountIdr.toLocaleString("id-ID")})
                             </span>
-                          ) : null}
+                          ) : <span className="ml-1.5 text-amber-800">Nominal belum dicatat</span>}
                         </p>
                         <p className="text-ssci-subtle tabular-nums">
-                          {entry.paymentDate} · {entry.note || "Top-up SPP"} · Oleh{" "}
+                          {formatTanggalId(entry.paymentDate)} · {entry.note || "Perubahan kuota SPP"} · Oleh{" "}
                           {entry.recordedBy ?? "Admin"}
+                          {entry.voidedAt ? ` · Dibatalkan ${formatTanggalId(entry.voidedAt)} oleh ${entry.voidedBy ?? "Admin"}` : ""}
                         </p>
                       </div>
                       {entry.voidedAt ? (
@@ -1901,7 +1962,7 @@ export function AdminAttendanceSppView({
                               onConfirm: () => handleDeleteLedgerEntry(entry),
                             })
                           }
-                          className="inline-flex items-center gap-1 rounded border border-ssci-danger-border bg-ssci-danger-soft px-2.5 py-1 font-semibold text-ssci-danger hover:bg-ssci-danger-soft"
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded border border-ssci-danger-border bg-ssci-danger-soft px-2.5 py-1 font-semibold text-ssci-danger hover:bg-ssci-danger-soft"
                         >
                           <Trash2 className="h-3 w-3" />
                           Batalkan

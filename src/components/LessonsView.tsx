@@ -372,7 +372,11 @@ function LessonPlayer({
         playChessSound("correct", soundMuted);
         setStepSolved(true);
         setMood("celebrate");
-        setFeedback(step.successMessage ?? "Tepat sekali! Langkahmu sempurna!");
+        setFeedback(
+          treatAsAltMate || altEquivWin
+            ? `Tepat! ${applied.san}${chess.isCheckmate() ? " adalah skakmat." : " juga langkah yang kuat."}`
+            : step.successMessage ?? "Tepat sekali! Langkahmu sempurna!"
+        );
         return true;
       }
 
