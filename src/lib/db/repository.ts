@@ -2385,9 +2385,11 @@ export async function listSppLedgerEntries(filters?: {
   fromDate?: string;
   toDate?: string;
   limit?: number | null;
+  offset?: number;
   includeVoided?: boolean;
 }): Promise<SppLedgerEntry[]> {
   const limit = filters?.limit === undefined ? 100 : filters.limit;
+  const offset = filters?.offset ?? 0;
   if (await shouldUsePostgres()) {
     const db = getDb()!;
     const conds = [];
@@ -2404,13 +2406,15 @@ export async function listSppLedgerEntries(filters?: {
             .select()
             .from(ssciSppLedger)
             .where(and(...conds))
-            .orderBy(desc(ssciSppLedger.paymentDate), desc(ssciSppLedger.createdAt))
+            .orderBy(desc(ssciSppLedger.paymentDate), desc(ssciSppLedger.createdAt), desc(ssciSppLedger.id))
         : db
             .select()
             .from(ssciSppLedger)
-            .orderBy(desc(ssciSppLedger.paymentDate), desc(ssciSppLedger.createdAt));
+            .orderBy(desc(ssciSppLedger.paymentDate), desc(ssciSppLedger.createdAt), desc(ssciSppLedger.id));
 
-    const rows = limit !== null ? await baseQuery.limit(limit) : await baseQuery;
+    const rows = limit !== null
+      ? await baseQuery.limit(limit).offset(offset)
+      : offset > 0 ? await baseQuery.offset(offset) : await baseQuery;
 
     return rows.map(mapDbSppLedgerEntry);
   }
@@ -2427,10 +2431,11 @@ export async function listSppLedgerEntries(filters?: {
     .sort(
       (a, b) =>
         b.paymentDate.localeCompare(a.paymentDate) ||
-        b.createdAt.localeCompare(a.createdAt)
+        b.createdAt.localeCompare(a.createdAt) ||
+        b.id.localeCompare(a.id)
     );
 
-  return limit !== null ? sorted.slice(0, limit) : sorted;
+  return limit !== null ? sorted.slice(offset, offset + limit) : sorted.slice(offset);
 }
 
 export async function getStudentSppSummary(

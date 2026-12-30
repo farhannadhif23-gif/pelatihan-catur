@@ -69,11 +69,21 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: roster.error }, { status: 503 });
   }
   const studentIds = roster.ids;
-  const [summaries, ledger] = await Promise.all([
+  if (requestedStudentId && !studentIds.includes(requestedStudentId)) {
+    return NextResponse.json({ error: "Siswa tidak ditemukan di database sekolah." }, { status: 400 });
+  }
+  const pageText = req.nextUrl.searchParams.get("page") ?? "1";
+  const page = Number(pageText);
+  if (!/^[1-9]\d*$/.test(pageText) || !Number.isSafeInteger(page) || page > 10_000) {
+    return NextResponse.json({ error: "Halaman riwayat tidak valid." }, { status: 400 });
+  }
+  const pageSize = 50;
+  const [summaries, ledgerPage] = await Promise.all([
     getAllStudentsSppSummaries(studentIds),
     listSppLedgerEntries({
       studentId: requestedStudentId || undefined,
-      limit: 120,
+      limit: pageSize + 1,
+      offset: (page - 1) * pageSize,
       includeVoided: true,
     }),
   ]);
@@ -81,7 +91,9 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     ok: true,
     summaries,
-    ledger,
+    ledger: ledgerPage.slice(0, pageSize),
+    ledgerPage: page,
+    ledgerHasMore: ledgerPage.length > pageSize,
   });
 }
 
@@ -155,10 +167,10 @@ export async function POST(req: NextRequest) {
 
     const amountIdr =
       typeof body.amountIdr === "number" &&
-      Number.isFinite(body.amountIdr) &&
+      Number.isInteger(body.amountIdr) &&
       body.amountIdr >= 0 &&
       body.amountIdr <= 100_000_000
-        ? Math.round(body.amountIdr)
+        ? body.amountIdr
         : body.amountIdr === null || body.amountIdr === undefined
         ? null
         : -1;

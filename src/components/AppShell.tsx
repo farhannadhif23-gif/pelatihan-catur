@@ -259,6 +259,14 @@ function PortalShell({
   const [loggingOut, setLoggingOut] = useState(false);
 
   const effectiveView: PortalView = isAdmin ? portalView : "student";
+  useEffect(() => {
+    const portalTitle = effectiveView === "admin"
+      ? "Panel Admin"
+      : effectiveView === "coach"
+      ? "Coach LMS"
+      : "Portal Siswa";
+    document.title = `${portalTitle} — SSCI Learn`;
+  }, [effectiveView]);
   const lastSrsFetchRef = useRef<{ studentId: string; at: number }>({
     studentId: initialWorkspace ? activeStudent.id : "",
     at: initialWorkspace ? Date.now() : 0,
@@ -378,12 +386,15 @@ function PortalShell({
 
   const setPortalView = useCallback(
     (next: PortalView) => {
-      startTransition(() => {
-        setPortalViewState(next);
-      });
-      pushUrlState(next, activeTab);
+      const path = next === "admin" ? "/admin" : next === "coach" ? "/coach" : "/learn";
+      const target = next === "student" && activeTab !== "home"
+        ? `${path}?tab=${activeTab}`
+        : path;
+      if (window.location.pathname + window.location.search !== target) {
+        router.push(target, { scroll: false });
+      }
     },
-    [activeTab, pushUrlState]
+    [activeTab, router]
   );
 
   const setActiveTab = useCallback(

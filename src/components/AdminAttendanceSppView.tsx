@@ -99,6 +99,8 @@ export function AdminAttendanceSppView({
   );
   const [ledger, setLedger] = useState<SppLedgerEntry[]>([]);
   const [ledgerStudentId, setLedgerStudentId] = useState("");
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const [ledgerHasMore, setLedgerHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -244,18 +246,20 @@ export function AdminAttendanceSppView({
   }, [fromDate, recapClassFilter, selectedClassId, sessionDate, subMode, toDate]);
 
   const fetchSppData = useCallback(async () => {
-    const url = ledgerStudentId
-      ? `/api/spp?studentId=${encodeURIComponent(ledgerStudentId)}`
-      : "/api/spp";
+    const params = new URLSearchParams({ page: String(ledgerPage) });
+    if (ledgerStudentId) params.set("studentId", ledgerStudentId);
+    const url = `/api/spp?${params}`;
     const sppRes = await fetch(url, { cache: "no-store" });
     if (!sppRes.ok) return;
     const sppData = (await sppRes.json()) as {
       summaries?: Record<string, StudentSppSummary>;
       ledger?: SppLedgerEntry[];
+      ledgerHasMore?: boolean;
     };
     if (sppData.summaries) setSummaries(sppData.summaries);
     setLedger(sppData.ledger ?? []);
-  }, [ledgerStudentId]);
+    setLedgerHasMore(sppData.ledgerHasMore ?? false);
+  }, [ledgerStudentId, ledgerPage]);
 
   // Mutations refetch only the collection they changed, so one click means one request.
   const fetchAllData = useCallback(async () => {
@@ -1898,11 +1902,11 @@ export function AdminAttendanceSppView({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-display text-base font-bold text-ssci-ink">Riwayat perubahan kuota SPP</h3>
-                <p className="text-xs text-ssci-muted">Nominal kosong berarti pembayaran belum dicatat di sistem, bukan Rp 0. Transaksi batal tetap tersimpan untuk audit. Menampilkan maksimal 120 transaksi terbaru untuk pilihan ini.</p>
+                <p className="text-xs text-ssci-muted">Nominal kosong berarti pembayaran belum dicatat di sistem, bukan Rp 0. Transaksi batal tetap tersimpan untuk audit. Gunakan halaman riwayat untuk melihat semua transaksi.</p>
               </div>
               <label className="text-xs font-semibold text-ssci-ink" htmlFor="spp-ledger-student">
                 Siswa
-                <select id="spp-ledger-student" value={ledgerStudentId} onChange={(e) => setLedgerStudentId(e.target.value)} className="ml-2 min-h-[44px] rounded-md border border-ssci-border-strong bg-white px-2 text-xs">
+                <select id="spp-ledger-student" value={ledgerStudentId} onChange={(e) => { setLedgerPage(1); setLedgerStudentId(e.target.value); }} className="ml-2 min-h-[44px] rounded-md border border-ssci-border-strong bg-white px-2 text-xs">
                   <option value="">Semua siswa</option>
                   {students.map((stu) => <option key={stu.id} value={stu.id}>{stu.name}</option>)}
                 </select>
@@ -1946,7 +1950,7 @@ export function AdminAttendanceSppView({
                         <button
                           type="button"
                           onClick={() => void handleRestoreLedgerEntry(entry)}
-                          className="inline-flex items-center gap-1 rounded border border-ssci-border-strong bg-white px-2.5 py-1 font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
+                          className="inline-flex min-h-11 items-center gap-1 rounded border border-ssci-border-strong bg-white px-2.5 py-1 font-semibold text-ssci-ink hover:bg-ssci-subtle-bg"
                         >
                           Pulihkan
                         </button>
@@ -1971,6 +1975,13 @@ export function AdminAttendanceSppView({
                     </div>
                   );
                 })}
+              </div>
+            )}
+            {(ledgerPage > 1 || ledgerHasMore) && (
+              <div className="mt-3 flex items-center justify-end gap-3 text-xs text-ssci-ink">
+                <button type="button" disabled={ledgerPage === 1} onClick={() => setLedgerPage((page) => page - 1)} className="min-h-11 rounded-md border border-ssci-border-strong px-3 font-semibold disabled:opacity-40">Sebelumnya</button>
+                <span>Halaman {ledgerPage}</span>
+                <button type="button" disabled={!ledgerHasMore} onClick={() => setLedgerPage((page) => page + 1)} className="min-h-11 rounded-md border border-ssci-border-strong px-3 font-semibold disabled:opacity-40">Berikutnya</button>
               </div>
             )}
           </div>

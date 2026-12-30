@@ -258,6 +258,22 @@ describe("listSppLedgerEntries filters in local mode", () => {
     expect(rows.every((r) => r.paymentDate === "2026-06-01")).toBe(true);
   });
 
+  it("paginates a student's ledger without losing voided rows", async () => {
+    const repo = await loadRepository({});
+    const voided = await repo.addSppLedgerEntry({ ...sppInput, studentId: "stu-a", paymentDate: "2026-01-01" });
+    await repo.addSppLedgerEntry({ ...sppInput, studentId: "stu-a", paymentDate: "2026-01-02" });
+    await repo.addSppLedgerEntry({ ...sppInput, studentId: "stu-b", paymentDate: "2026-01-03" });
+    await repo.deleteSppLedgerEntry(voided.id, "Admin SSCI");
+    const first = await repo.listSppLedgerEntries({ studentId: "stu-a", limit: 1, offset: 0, includeVoided: true });
+    const second = await repo.listSppLedgerEntries({ studentId: "stu-a", limit: 1, offset: 1, includeVoided: true });
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(first[0].paymentDate).toBe("2026-01-02");
+    expect(second[0].paymentDate).toBe("2026-01-01");
+    expect(second[0].voidedBy).toBe("Admin SSCI");
+    expect(first[0].id).not.toBe(second[0].id);
+  });
+
   it("restricts the ledger to the given students", async () => {
     const repo = await loadRepository({});
     await repo.addSppLedgerEntriesBatch([
