@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Rotate3D, Sun, Sunset, Moon, ArrowUpRight, Volume2, VolumeX } from "lucide-react";
+import { ChevronLeft, ChevronRight, Rotate3D, Sun, Sunset, Moon, ArrowUpRight, Volume2, VolumeX, Menu, X } from "lucide-react";
 import { BotAvatar } from "@/components/BotAvatar";
 import { Logo } from "@/components/ui/Logo";
 import { PipoMascot } from "@/components/PipoMascot";
@@ -113,6 +113,20 @@ export function LandingPage3DClient({
   const [preview, setPreview] = useState(0);
   const [available, setAvailable] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [menuOpen]);
 
   const trackRef = useRef<HTMLDivElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -230,8 +244,8 @@ export function LandingPage3DClient({
 
       {/* Top Navigation */}
       <header className={`wf-nav ${scrolled ? "is-scrolled" : ""}`}>
-        <div className="wf-nav-inner flex items-center justify-between gap-4">
-          <Link href="/" className="inline-flex items-center gap-3">
+        <div className="wf-nav-inner relative flex items-center justify-between gap-2 lg:gap-4">
+          <Link href="/" className="inline-flex shrink-0 items-center gap-2 lg:gap-3">
             <Logo size={40} className="rounded-full bg-white/80 p-0.5 shadow-sm" />
             <span className="flex flex-col leading-tight">
               <span className="font-display text-[1.06rem] font-extrabold tracking-tight text-[var(--wf-ink)]">
@@ -243,7 +257,7 @@ export function LandingPage3DClient({
             </span>
           </Link>
 
-          <nav className="flex items-center gap-3 md:gap-8" aria-label="Navigasi utama">
+          <nav className="hidden items-center gap-3 lg:flex lg:gap-8" aria-label="Navigasi utama">
             <a
               href="#kurikulum"
               className="text-sm font-semibold text-[var(--wf-ink)]/80 transition-colors hover:text-[var(--wf-accent)]"
@@ -264,9 +278,32 @@ export function LandingPage3DClient({
             </a>
           </nav>
 
+          <button
+            ref={menuButtonRef}
+            type="button"
+            aria-label={menuOpen ? "Tutup navigasi" : "Buka navigasi"}
+            aria-controls="landing-mobile-nav"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/90 bg-white/90 text-[var(--wf-ink)] lg:hidden"
+          >
+            {menuOpen ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
+          </button>
+          {menuOpen && (
+            <nav
+              id="landing-mobile-nav"
+              aria-label="Navigasi utama ponsel"
+              className="absolute inset-x-0 top-full z-40 mt-3 flex flex-col rounded-2xl border border-[var(--wf-glass-border)] bg-[#fffaf3] p-3 shadow-lg lg:hidden"
+            >
+              <a href="#kurikulum" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center rounded-lg px-4 font-semibold text-[var(--wf-ink)] hover:bg-white">Kurikulum</a>
+              <a href="#puzzle" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center rounded-lg px-4 font-semibold text-[var(--wf-ink)] hover:bg-white">Coba Puzzle</a>
+              <a href="#portal" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center rounded-lg px-4 font-semibold text-[var(--wf-ink)] hover:bg-white">Fitur &amp; Sparring</a>
+            </nav>
+          )}
+
           <Link
             href="/login"
-            className="inline-flex min-h-10 items-center justify-center rounded-full border border-white/90 bg-white/90 px-6 text-sm font-bold text-[var(--illust-281812)] shadow-[0_8px_24px_rgba(48,25,16,0.09)] transition-[transform,background-color,box-shadow] hover:-translate-y-0.5 hover:bg-white hover:shadow-[0_12px_28px_rgba(48,25,16,0.14)]"
+            className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/90 bg-white/90 px-3 text-sm font-bold sm:px-6 text-[var(--illust-281812)] shadow-[0_8px_24px_rgba(48,25,16,0.09)] transition-[transform,background-color,box-shadow] hover:-translate-y-0.5 hover:bg-white hover:shadow-[0_12px_28px_rgba(48,25,16,0.14)]"
           >
             Masuk <ArrowUpRight size={16} className="ml-2" />
           </Link>

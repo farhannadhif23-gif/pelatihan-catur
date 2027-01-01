@@ -1024,7 +1024,7 @@ export function AdminDashboard({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-base font-bold text-ssci-ink">
-                  Tambah akun baru (Siswa / Pelatih / Admin)
+                  Tambah akun baru (Siswa / Admin)
                 </h2>
                 <p className="mt-0.5 text-xs text-ssci-subtle">
                   Akun tersimpan di server autentikasi portal.

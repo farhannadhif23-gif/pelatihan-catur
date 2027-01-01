@@ -162,6 +162,11 @@ export type StudentTab =
   | "vision"
   | "profile";
 export type PortalView = "admin" | "coach" | "student";
+const PORTAL_TITLES: Record<PortalView, string> = {
+  admin: "Panel Admin — SSCI Learn",
+  coach: "Coach LMS — SSCI Learn",
+  student: "Portal Siswa — SSCI Learn",
+};
 
 const VALID_TABS: StudentTab[] = [
   "home",
@@ -259,6 +264,15 @@ function PortalShell({
   const [loggingOut, setLoggingOut] = useState(false);
 
   const effectiveView: PortalView = isAdmin ? portalView : "student";
+  const [portalAnnouncement, setPortalAnnouncement] = useState("");
+  const previousView = useRef(effectiveView);
+  useEffect(() => {
+    document.title = PORTAL_TITLES[effectiveView];
+    if (previousView.current !== effectiveView) {
+      setPortalAnnouncement(document.title);
+      previousView.current = effectiveView;
+    }
+  }, [effectiveView]);
   const lastSrsFetchRef = useRef<{ studentId: string; at: number }>({
     studentId: initialWorkspace ? activeStudent.id : "",
     at: initialWorkspace ? Date.now() : 0,
@@ -369,6 +383,7 @@ function PortalShell({
       }
       const qs = params.toString();
       const nextUrl = qs ? `${targetPath}?${qs}` : targetPath;
+      document.title = PORTAL_TITLES[nextPortal];
       if (window.location.pathname + window.location.search !== nextUrl) {
         window.history.pushState({ portal: nextPortal, tab: nextTab }, "", nextUrl);
       }
@@ -470,11 +485,14 @@ function PortalShell({
       const lessonParam = params.get("lesson");
       const puzzleParam = params.get("puzzle");
 
-      if (path === "/admin" || viewParam === "admin") {
-        if (isAdmin) setPortalViewState("admin");
-      } else if (path === "/coach" || viewParam === "coach") {
-        if (isStaff) setPortalViewState("coach");
+      if ((path === "/admin" || viewParam === "admin") && isAdmin) {
+        document.title = PORTAL_TITLES.admin;
+        setPortalViewState("admin");
+      } else if ((path === "/coach" || viewParam === "coach") && isStaff) {
+        document.title = PORTAL_TITLES.coach;
+        setPortalViewState("coach");
       } else if (path === "/learn" || viewParam === "student") {
+        document.title = PORTAL_TITLES.student;
         setPortalViewState("student");
       }
 
@@ -488,8 +506,8 @@ function PortalShell({
     }
 
     syncFromLocation();
-    window.addEventListener("popstate", syncFromLocation);
-    return () => window.removeEventListener("popstate", syncFromLocation);
+    window.addEventListener("popstate", syncFromLocation, true);
+    return () => window.removeEventListener("popstate", syncFromLocation, true);
   }, [isAdmin, isStaff]);
 
   // Fetch student's live SRS due count badge (throttled across fast tab switches)
@@ -612,6 +630,9 @@ function PortalShell({
       >
         Lewati ke konten
       </a>
+      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {portalAnnouncement}
+      </span>
       {/* Sidebar Desktop */}
       <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-ssci-border bg-white px-4 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto">
         <div>
